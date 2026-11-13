@@ -207,10 +207,11 @@ static void EnableSilentPayments(const CWallet& wallet, CCoinControl& coin_contr
     coin_control.m_silent_payments = true;
 }
 
-//! Enable silent payments in coin_control if any recipient is a silent payments destination
+//! Enable silent payments in coin_control if any recipient or the change is a silent payments destination
 static void MaybeEnableSilentPayments(const CWallet& wallet, CCoinControl& coin_control, const std::vector<CRecipient>& recipients)
 {
-    if (std::ranges::any_of(recipients, [](const auto& r) { return std::holds_alternative<SilentPaymentsDestination>(r.dest); })) {
+    if (std::ranges::any_of(recipients, [](const auto& r) { return std::holds_alternative<SilentPaymentsDestination>(r.dest); }) ||
+        std::holds_alternative<SilentPaymentsDestination>(coin_control.destChange)) {
         EnableSilentPayments(wallet, coin_control);
     }
 }
@@ -892,6 +893,13 @@ RPCMethod fundrawtransaction()
     // This sets us up for a future PR to completely remove tx from the function signature in favor of passing inputs directly
     tx.vout.clear();
     auto txr = FundTransaction(*pwallet, tx, recipients, options, coin_control, /*override_min_fee=*/true);
+    // Outputs taken from the raw transaction are plain scripts, so silent payments can only be
+    // enabled here by a silent payments changeAddress. Reject it: the funded transaction is not
+    // added to the wallet and its inputs may change before signing, see
+    // EnsureSilentPaymentsTxIsAddedToWallet.
+    if (coin_control.m_silent_payments) {
+        throw JSONRPCError(RPC_INVALID_PARAMETER, "fundrawtransaction does not support silent payments change addresses, use send instead");
+    }
 
     UniValue result(UniValue::VOBJ);
     result.pushKV("hex", EncodeHexTx(*txr.tx));
@@ -1936,6 +1944,12 @@ RPCMethod walletcreatefundedpsbt()
     // This sets us up for a future PR to completely remove tx from the function signature in favor of passing inputs directly
     rawTx.vout.clear();
     auto txr = FundTransaction(wallet, rawTx, recipients, options, coin_control, /*override_min_fee=*/true);
+    // Silent payments recipients are rejected by ParseOutputs, so silent payments can only be
+    // enabled here by a silent payments changeAddress. Reject it: the PSBT is not added to the
+    // wallet and its inputs may change before signing, see EnsureSilentPaymentsTxIsAddedToWallet.
+    if (coin_control.m_silent_payments) {
+        throw JSONRPCError(RPC_INVALID_PARAMETER, "walletcreatefundedpsbt does not support silent payments change addresses, use send instead");
+    }
 
     // Make a blank psbt
     const uint32_t psbt_version{self.Arg<uint32_t>("psbt_version")};
