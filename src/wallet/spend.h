@@ -211,6 +211,9 @@ CTxOut GetDummyTxOut(const CTxDestination& dest, CAmount amount);
  */
 void DiscourageFeeSniping(CMutableTransaction& tx, FastRandomContext& rng_fast, interfaces::Chain& chain, const uint256& block_hash, int block_height, uint32_t minimum_height = 0);
 
+/** Whether the input is used for the silent payments shared secret derivation (BIP352 eligible) */
+bool IsInputForSharedSecretDerivation(const CScript& input, const CWallet& wallet);
+
 /**
  * Get the silent payments destinations a created transaction pays to, in the order their outputs
  * are derived: the recipients, then the change destination if the transaction has a change output.
