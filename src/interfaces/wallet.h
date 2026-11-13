@@ -179,9 +179,11 @@ public:
     //! Sign bump transaction.
     virtual bool signBumpTransaction(CMutableTransaction& mtx) = 0;
 
-    //! Commit bump transaction.
+    //! Commit bump transaction. sp_recipients are the silent payments
+    //! recipients returned by createBumpTransaction.
     virtual util::Expected<wallet::BumpCommitResult, wallet::WalletError> commitBumpTransaction(const Txid& txid,
-        CTransactionRef tx) = 0;
+        CTransactionRef tx,
+        const std::vector<SilentPaymentsDestination>& sp_recipients) = 0;
 
     //! Get a transaction.
     virtual CTransactionRef getTx(const Txid& txid) = 0;
@@ -409,6 +411,7 @@ struct WalletTx
     std::optional<Txid> replaces_txid;
     std::optional<Txid> replaced_by_txid;
     bool is_coinbase;
+    bool rbf_needs_sp_outputs;
 
     bool operator<(const WalletTx& a) const { return tx->GetHash() < a.tx->GetHash(); }
 };

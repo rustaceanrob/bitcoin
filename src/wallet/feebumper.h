@@ -51,10 +51,13 @@ util::Expected<BumpTransactionResult, WalletError> CreateRateBumpTransaction(CWa
 bool SignTransaction(CWallet& wallet, CMutableTransaction& mtx);
 
 //! Commit the signed bumpfee transaction.
+//! sp_recipients are the silent payments recipients of the bump transaction, as
+//! returned by CreateRateBumpTransaction.
 //! @return a warning if the old transaction could not be marked as replaced.
 util::Expected<BumpCommitResult, WalletError> CommitTransaction(CWallet& wallet,
     const Txid& txid,
-    CTransactionRef tx);
+    CTransactionRef tx,
+    const std::vector<SilentPaymentsDestination>& sp_recipients);
 
 struct SignatureWeights
 {

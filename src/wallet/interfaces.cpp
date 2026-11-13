@@ -87,6 +87,7 @@ WalletTx MakeWalletTx(CWallet& wallet, const CWalletTx& wtx)
     result.replaces_txid = wtx.m_replaces_txid;
     result.replaced_by_txid = wtx.m_replaced_by_txid;
     result.is_coinbase = wtx.IsCoinBase();
+    result.rbf_needs_sp_outputs = wtx.RBFNeedsSilentPayments();
     return result;
 }
 
@@ -304,9 +305,10 @@ public:
     }
     bool signBumpTransaction(CMutableTransaction& mtx) override { return feebumper::SignTransaction(*m_wallet, mtx); }
     util::Expected<BumpCommitResult, WalletError> commitBumpTransaction(const Txid& txid,
-        CTransactionRef tx) override
+        CTransactionRef tx,
+        const std::vector<SilentPaymentsDestination>& sp_recipients) override
     {
-        return feebumper::CommitTransaction(*m_wallet, txid, std::move(tx));
+        return feebumper::CommitTransaction(*m_wallet, txid, std::move(tx), sp_recipients);
     }
     CTransactionRef getTx(const Txid& txid) override
     {
