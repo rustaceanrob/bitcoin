@@ -1109,7 +1109,7 @@ static RPCMethod bumpfee_helper(std::string method_name)
     CCoinControl coin_control;
     // optional parameters
     coin_control.m_signal_bip125_rbf = true;
-    std::vector<CTxOut> outputs;
+    std::vector<std::pair<CTxDestination, CAmount>> outputs;
 
     std::optional<uint32_t> original_change_index;
 
@@ -1148,14 +1148,15 @@ static RPCMethod bumpfee_helper(std::string method_name)
         }
         SetFeeEstimateMode(*pwallet, coin_control, conf_target, options["estimate_mode"], options["fee_rate"], /*override_min_fee=*/false);
 
-        // Prepare new outputs by creating a temporary tx and calling AddOutputs().
         if (!options["outputs"].isNull()) {
             if (options["outputs"].isArray() && options["outputs"].empty()) {
                 throw JSONRPCError(RPC_INVALID_PARAMETER, "Invalid parameter, output argument cannot be an empty array");
             }
-            CMutableTransaction tempTx;
-            AddOutputs(tempTx, options["outputs"]);
-            outputs = tempTx.vout;
+            // Silent payments outputs are derived from the private keys of the transaction's
+            // inputs, and the transaction must be added to the wallet when it is created, see
+            // EnsureSilentPaymentsTxIsAddedToWallet. A PSBT may be signed elsewhere and its inputs
+            // may change before signing, so only allow silent payments addresses for bumpfee RPC.
+            outputs = ParseOutputs(NormalizeOutputs(options["outputs"]), /*allow_silent_payments=*/!want_psbt);
         }
 
         if (options.exists("original_change_index")) {
@@ -1179,6 +1180,14 @@ static RPCMethod bumpfee_helper(std::string method_name)
     EnsureWalletIsUnlocked(*pwallet);
 
 
+    if (want_psbt) {
+        // A PSBT is not added to the wallet when it is created, see EnsureSilentPaymentsTxIsAddedToWallet,
+        // so a silent payments transaction can only be bumped with bumpfee
+        if (const CWalletTx* wtx{pwallet->GetWalletTx(hash)}; wtx && wtx->RBFNeedsSilentPayments()) {
+            throw JSONRPCError(RPC_INVALID_PARAMETER, "psbtbumpfee does not support silent payments transactions, use bumpfee instead");
+        }
+    }
+
     // Targeting feerate bump.
     auto bump{feebumper::CreateRateBumpTransaction(*pwallet, hash, coin_control, /*require_mine=*/ !want_psbt, outputs, original_change_index)};
     if (!bump) {
@@ -1200,7 +1209,7 @@ static RPCMethod bumpfee_helper(std::string method_name)
         }
 
         const CTransactionRef tx{MakeTransactionRef(std::move(mtx))};
-        auto commit{feebumper::CommitTransaction(*pwallet, hash, tx)};
+        auto commit{feebumper::CommitTransaction(*pwallet, hash, tx, bump->sp_recipients)};
         if (!commit) {
             throw JSONRPCError(HandleWalletErrorCode(commit.error().code), commit.error().message.original);
         }
