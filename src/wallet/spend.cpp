@@ -262,7 +262,7 @@ static OutputType GetOutputType(TxoutType type, bool is_from_p2sh)
     }
 }
 
-static bool IsInputForSharedSecretDerivation(const CScript& input, const CWallet& wallet)
+bool IsInputForSharedSecretDerivation(const CScript& input, const CWallet& wallet)
 {
     std::vector<std::vector<unsigned char>> solutions;
     TxoutType type = Solver(input, solutions);
