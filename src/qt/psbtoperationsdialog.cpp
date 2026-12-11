@@ -152,10 +152,9 @@ void PSBTOperationsDialog::saveTransaction() {
         if (!first) {
             filename_suggestion.append("-");
         }
-        CTxDestination address;
-        ExtractDestination(out.script, address);
+        const std::optional<Address> address = Destination::FromScript(out.script).GetAddress();
         QString amount = BitcoinUnits::format(m_client_model->getOptionsModel()->getDisplayUnit(), out.amount);
-        QString address_str = QString::fromStdString(EncodeDestination(address));
+        QString address_str = address ? QString::fromStdString(EncodeAddress(*address)) : QString();
         filename_suggestion.append(address_str + "-" + amount);
         first = false;
     }
@@ -184,12 +183,11 @@ QString PSBTOperationsDialog::renderTransaction(const PartiallySignedTransaction
     QLatin1String bullet_point(" * ");
     CAmount totalAmount = 0;
     for (const PSBTOutput& out : psbtx.outputs) {
-        CTxDestination address;
-        ExtractDestination(out.script, address);
+        const std::optional<Address> address = Destination::FromScript(out.script).GetAddress();
         totalAmount += out.amount;
         tx_description.append(bullet_point).append(tr("Sends %1 to %2")
             .arg(BitcoinUnits::formatWithUnit(BitcoinUnit::BTC, out.amount))
-            .arg(QString::fromStdString(EncodeDestination(address))));
+            .arg(address ? QString::fromStdString(EncodeAddress(*address)) : QString()));
         // Check if the address is one of ours
         if (m_wallet_model != nullptr && m_wallet_model->wallet().txoutIsMine(CTxOut(out.amount, out.script))) tx_description.append(" (" + tr("own address") + ")");
         tx_description.append("<br>");

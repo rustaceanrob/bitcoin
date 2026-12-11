@@ -93,73 +93,10 @@ Destination Destination::FromScript(const CScript& script)
     AssertUnreachable();
 }
 
-bool ExtractDestination(const CScript& scriptPubKey, CTxDestination& addressRet)
-{
-    std::vector<valtype> vSolutions;
-    TxoutType whichType = Solver(scriptPubKey, vSolutions);
-
-    switch (whichType) {
-    case TxoutType::PUBKEY: {
-        CPubKey pubKey(vSolutions[0]);
-        if (!pubKey.IsValid()) {
-            addressRet = CNoDestination(scriptPubKey);
-        } else {
-            addressRet = PubKeyDestination(pubKey);
-        }
-        return false;
-    }
-    case TxoutType::PUBKEYHASH: {
-        addressRet = PKHash(uint160(vSolutions[0]));
-        return true;
-    }
-    case TxoutType::SCRIPTHASH: {
-        addressRet = ScriptHash(uint160(vSolutions[0]));
-        return true;
-    }
-    case TxoutType::WITNESS_V0_KEYHASH: {
-        WitnessV0KeyHash hash;
-        std::copy(vSolutions[0].begin(), vSolutions[0].end(), hash.begin());
-        addressRet = hash;
-        return true;
-    }
-    case TxoutType::WITNESS_V0_SCRIPTHASH: {
-        WitnessV0ScriptHash hash;
-        std::copy(vSolutions[0].begin(), vSolutions[0].end(), hash.begin());
-        addressRet = hash;
-        return true;
-    }
-    case TxoutType::WITNESS_V1_TAPROOT: {
-        WitnessV1Taproot tap;
-        std::copy(vSolutions[0].begin(), vSolutions[0].end(), tap.begin());
-        addressRet = tap;
-        return true;
-    }
-    case TxoutType::ANCHOR: {
-        addressRet = PayToAnchor();
-        return true;
-    }
-    case TxoutType::WITNESS_UNKNOWN: {
-        addressRet = WitnessUnknown{vSolutions[0][0], vSolutions[1]};
-        return true;
-    }
-    case TxoutType::MULTISIG:
-    case TxoutType::NULL_DATA:
-    case TxoutType::NONSTANDARD:
-        addressRet = CNoDestination(scriptPubKey);
-        return false;
-    } // no default case, so the compiler can warn about missing cases
-    AssertUnreachable();
-}
-
 namespace {
 class CScriptVisitor
 {
 public:
-    CScript operator()(const CNoDestination& dest) const
-    {
-        return dest.GetScript();
-    }
-
     CScript operator()(const Address& dest) const
     {
         return dest.GetScript();
@@ -205,25 +142,7 @@ public:
         return CScript() << CScript::EncodeOP_N(id.GetWitnessVersion()) << id.GetWitnessProgram();
     }
 };
-
-class ValidDestinationVisitor
-{
-public:
-    bool operator()(const CNoDestination& dest) const { return false; }
-    bool operator()(const PubKeyDestination& dest) const { return false; }
-    bool operator()(const PKHash& dest) const { return true; }
-    bool operator()(const ScriptHash& dest) const { return true; }
-    bool operator()(const WitnessV0KeyHash& dest) const { return true; }
-    bool operator()(const WitnessV0ScriptHash& dest) const { return true; }
-    bool operator()(const WitnessV1Taproot& dest) const { return true; }
-    bool operator()(const WitnessUnknown& dest) const { return true; }
-};
 } // namespace
-
-CScript GetScriptForDestination(const CTxDestination& dest)
-{
-    return std::visit(CScriptVisitor(), dest);
-}
 
 CScript Address::GetScript() const
 {
@@ -247,7 +166,7 @@ CScript Destination::GetScript() const
     return std::visit(CScriptVisitor(), m_kind);
 }
 
-
-bool IsValidDestination(const CTxDestination& dest) {
-    return std::visit(ValidDestinationVisitor(), dest);
+CScript GetScriptForDestination(const Address& address)
+{
+    return address.GetScript();
 }

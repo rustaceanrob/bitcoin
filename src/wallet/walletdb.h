@@ -265,10 +265,10 @@ public:
     bool WriteLockedUTXO(const COutPoint& output);
     bool EraseLockedUTXO(const COutPoint& output);
 
-    bool WriteAddressPreviouslySpent(const CTxDestination& dest, bool previously_spent);
-    bool WriteAddressReceiveRequest(const CTxDestination& dest, const std::string& id, const std::string& receive_request);
-    bool EraseAddressReceiveRequest(const CTxDestination& dest, const std::string& id);
-    bool EraseAddressData(const CTxDestination& dest);
+    bool WriteAddressPreviouslySpent(const Address& dest, bool previously_spent);
+    bool WriteAddressReceiveRequest(const Address& dest, const std::string& id, const std::string& receive_request);
+    bool EraseAddressReceiveRequest(const Address& dest, const std::string& id);
+    bool EraseAddressData(const Address& dest);
 
     bool WriteActiveScriptPubKeyMan(uint8_t type, const uint256& id, bool internal);
     bool EraseActiveScriptPubKeyMan(uint8_t type, bool internal);

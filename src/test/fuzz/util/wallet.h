@@ -59,14 +59,14 @@ struct FuzzedWallet {
         }
     }
 
-    CTxDestination GetDestination(FuzzedDataProvider& fuzzed_data_provider)
+    Address GetDestination(FuzzedDataProvider& fuzzed_data_provider)
     {
         const auto type{fuzzed_data_provider.PickValueInArray(OUTPUT_TYPES)};
         const bool external{fuzzed_data_provider.ConsumeBool()};
         const size_t i{TypeIndex(type)};
         auto& pool{external ? m_dests : m_change_dests};
         auto& cursor{external ? m_cursors.at(i) : m_change_cursors.at(i)};
-        const CTxDestination& dest{pool.at(i).at(cursor % DESTINATION_POOL_SIZE)};
+        const Address& dest{pool.at(i).at(cursor % DESTINATION_POOL_SIZE)};
         ++cursor;
         return dest;
     }
@@ -81,7 +81,7 @@ struct FuzzedWallet {
     }
 
 private:
-    using DestinationPool = std::array<std::vector<CTxDestination>, OUTPUT_TYPES.size()>;
+    using DestinationPool = std::array<std::vector<Address>, OUTPUT_TYPES.size()>;
     using PoolCursors = std::array<size_t, OUTPUT_TYPES.size()>;
 
     DestinationPool m_dests;

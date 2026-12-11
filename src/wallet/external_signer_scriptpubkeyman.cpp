@@ -62,10 +62,10 @@ std::unique_ptr<ExternalSignerScriptPubKeyMan> ExternalSignerScriptPubKeyMan::Cr
     return signers[0];
 }
 
-util::Result<void> ExternalSignerScriptPubKeyMan::DisplayAddress(const CTxDestination& dest, const ExternalSigner &signer) const
+util::Result<void> ExternalSignerScriptPubKeyMan::DisplayAddress(const Address& dest, const ExternalSigner &signer) const
 {
     // TODO: avoid the need to infer a descriptor from inside a descriptor wallet
-    const CScript& scriptPubKey = GetScriptForDestination(dest);
+    const CScript scriptPubKey = dest.GetScript();
     auto provider = GetSolvingProvider(scriptPubKey);
     auto descriptor = InferDescriptor(scriptPubKey, *provider);
 
@@ -77,7 +77,7 @@ util::Result<void> ExternalSignerScriptPubKeyMan::DisplayAddress(const CTxDestin
     const UniValue& ret_address = result.find_value("address");
     if (!ret_address.isStr()) return util::Error{_("Signer did not echo address")};
 
-    if (ret_address.getValStr() != EncodeDestination(dest)) {
+    if (ret_address.getValStr() != EncodeAddress(dest)) {
         return util::Error{strprintf(_("Signer echoed unexpected address %s"), ret_address.getValStr())};
     }
 

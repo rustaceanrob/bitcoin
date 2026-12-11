@@ -171,7 +171,8 @@ WalletModel::SendCoinsReturn WalletModel::prepareTransaction(WalletModelTransact
         if (rcp.fSubtractFeeFromAmount)
             fSubtractFeeFromAmount = true;
         {   // User-entered bitcoin address / amount:
-            if(!validateAddress(rcp.address))
+            const std::optional<Address> dest = DecodeAddress(rcp.address.toStdString());
+            if (!dest)
             {
                 return InvalidAddress;
             }
@@ -182,7 +183,7 @@ WalletModel::SendCoinsReturn WalletModel::prepareTransaction(WalletModelTransact
             setAddress.insert(rcp.address);
             ++nAddresses;
 
-            vecSend.emplace_back(CRecipient{DecodeDestination(rcp.address.toStdString()), rcp.amount, rcp.fSubtractFeeFromAmount});
+            vecSend.emplace_back(CRecipient{*dest, rcp.amount, rcp.fSubtractFeeFromAmount});
 
             total += rcp.amount;
         }
@@ -260,19 +261,19 @@ void WalletModel::sendCoins(WalletModelTransaction& transaction)
     {
         {
             std::string strAddress = rcp.address.toStdString();
-            CTxDestination dest = DecodeDestination(strAddress);
+            const std::optional<Address> dest = DecodeAddress(strAddress);
             std::string strLabel = rcp.label.toStdString();
-            {
+            if (dest) {
                 // Check if we have a new address or an updated label
                 std::string name;
                 if (!m_wallet->getAddress(
-                     dest, &name, /*purpose=*/nullptr))
+                     *dest, &name, /*purpose=*/nullptr))
                 {
-                    m_wallet->setAddressBook(dest, strLabel, wallet::AddressPurpose::SEND);
+                    m_wallet->setAddressBook(*dest, strLabel, wallet::AddressPurpose::SEND);
                 }
                 else if (name != strLabel)
                 {
-                    m_wallet->setAddressBook(dest, strLabel, {}); // {} means don't change purpose
+                    m_wallet->setAddressBook(*dest, strLabel, {}); // {} means don't change purpose
                 }
             }
         }
@@ -350,10 +351,10 @@ static void NotifyKeyStoreStatusChanged(WalletModel *walletmodel)
 }
 
 static void NotifyAddressBookChanged(WalletModel *walletmodel,
-        const CTxDestination &address, const std::string &label, bool isMine,
+        const Address &address, const std::string &label, bool isMine,
         wallet::AddressPurpose purpose, ChangeType status)
 {
-    QString strAddress = QString::fromStdString(EncodeDestination(address));
+    QString strAddress = QString::fromStdString(EncodeAddress(address));
     QString strLabel = QString::fromStdString(label);
 
     qDebug() << "NotifyAddressBookChanged: " + strAddress + " " + strLabel + " isMine=" + QString::number(isMine) + " purpose=" + QString::number(static_cast<uint8_t>(purpose)) + " status=" + QString::number(status);
@@ -539,9 +540,10 @@ bool WalletModel::bumpFee(Txid hash, Txid& new_hash)
 
 void WalletModel::displayAddress(std::string sAddress) const
 {
-    CTxDestination dest = DecodeDestination(sAddress);
+    const std::optional<Address> dest = DecodeAddress(sAddress);
+    if (!dest) return;
     try {
-        util::Result<void> result = m_wallet->displayAddress(dest);
+        util::Result<void> result = m_wallet->displayAddress(*dest);
         if (!result) {
             QMessageBox::warning(nullptr, tr("Signer error"), QString::fromStdString(util::ErrorString(result).translated));
         }

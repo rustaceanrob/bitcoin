@@ -315,8 +315,8 @@ static RPCMethod generatetoaddress()
     const int num_blocks{self.Arg<int>("nblocks")};
     const uint64_t max_tries{self.Arg<uint64_t>("maxtries")};
 
-    CTxDestination destination = DecodeDestination(request.params[1].get_str());
-    if (!IsValidDestination(destination)) {
+    const std::optional<Address> destination = DecodeAddress(request.params[1].get_str());
+    if (!destination) {
         throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Error: Invalid address");
     }
 
@@ -324,7 +324,7 @@ static RPCMethod generatetoaddress()
     ChainstateManager& chainman = EnsureChainman(node);
     node::BlockTemplateManager& block_template_manager = EnsureBlockTemplateManager(node);
 
-    CScript coinbase_output_script = GetScriptForDestination(destination);
+    CScript coinbase_output_script = destination->GetScript();
 
     return generateBlocks(chainman, block_template_manager, coinbase_output_script, num_blocks, max_tries);
 },
@@ -365,12 +365,12 @@ static RPCMethod generateblock()
     std::string error;
 
     if (!getScriptFromDescriptor(address_or_descriptor, coinbase_output_script, error)) {
-        const auto destination = DecodeDestination(address_or_descriptor);
-        if (!IsValidDestination(destination)) {
+        const auto destination = DecodeAddress(address_or_descriptor);
+        if (!destination) {
             throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Error: Invalid address or descriptor");
         }
 
-        coinbase_output_script = GetScriptForDestination(destination);
+        coinbase_output_script = destination->GetScript();
     }
 
     NodeContext& node = EnsureAnyNodeContext(request.context);

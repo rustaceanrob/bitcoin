@@ -151,7 +151,8 @@ bool RecentRequestsTableModel::removeRows(int row, int count, const QModelIndex 
         for (int i = 0; i < count; ++i)
         {
             const RecentRequestEntry* rec = &list[row+i];
-            if (!walletModel->wallet().setAddressReceiveRequest(DecodeDestination(rec->recipient.address.toStdString()), ToString(rec->id), ""))
+            const std::optional<Address> dest = DecodeAddress(rec->recipient.address.toStdString());
+            if (!dest || !walletModel->wallet().setAddressReceiveRequest(*dest, ToString(rec->id), ""))
                 return false;
         }
 
@@ -180,7 +181,8 @@ void RecentRequestsTableModel::addNewRequest(const SendCoinsRecipient &recipient
     DataStream ss{};
     ss << newEntry;
 
-    if (!walletModel->wallet().setAddressReceiveRequest(DecodeDestination(recipient.address.toStdString()), ToString(newEntry.id), ss.str()))
+    const std::optional<Address> dest = DecodeAddress(recipient.address.toStdString());
+    if (!dest || !walletModel->wallet().setAddressReceiveRequest(*dest, ToString(newEntry.id), ss.str()))
         return;
 
     addNewRequest(newEntry);

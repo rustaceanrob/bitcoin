@@ -39,9 +39,9 @@ std::string FormatAllOutputTypes();
  * This function will automatically add the script (and any other
  * necessary scripts) to the keystore.
  */
-CTxDestination AddAndGetDestinationForScript(FlatSigningProvider& keystore, const CScript& script, OutputType);
+Address AddAndGetDestinationForScript(FlatSigningProvider& keystore, const CScript& script, OutputType);
 
-/** Get the OutputType for a CTxDestination */
-std::optional<OutputType> OutputTypeFromDestination(const CTxDestination& dest);
+/** Get the OutputType for an Address */
+std::optional<OutputType> OutputTypeFromDestination(const Address& dest);
 
 #endif // BITCOIN_OUTPUTTYPE_H

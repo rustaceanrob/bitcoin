@@ -986,14 +986,15 @@ BOOST_AUTO_TEST_CASE(spends_witness_prog)
     tx_spend.vin.emplace_back(Txid{}, 0);
     std::vector<std::vector<uint8_t>> sol_dummy;
 
-    // CNoDestination, PubKeyDestination, PKHash, ScriptHash, WitnessV0ScriptHash, WitnessV0KeyHash,
-    // WitnessV1Taproot, PayToAnchor, WitnessUnknown.
-    static_assert(std::variant_size_v<CTxDestination> == 9);
+    // Address (PKHash, ScriptHash, WitnessV0ScriptHash, WitnessV0KeyHash, WitnessV1Taproot, PayToAnchor,
+    // WitnessUnknown), PubKeyDestination, RawScript.
+    static_assert(std::variant_size_v<Address::Kind> == 7);
+    static_assert(std::variant_size_v<Destination::Kind> == 3);
 
     // Go through all defined output types and sanity check SpendsNonAnchorWitnessProg.
 
     // P2PK
-    tx_create.vout[0].scriptPubKey = GetScriptForDestination(PubKeyDestination{pubkey});
+    tx_create.vout[0].scriptPubKey = Destination(PubKeyDestination{pubkey}).GetScript();
     BOOST_CHECK_EQUAL(Solver(tx_create.vout[0].scriptPubKey, sol_dummy), TxoutType::PUBKEY);
     tx_spend.vin[0].prevout.hash = tx_create.GetHash();
     AddCoins(coins, CTransaction{tx_create}, 0, false);

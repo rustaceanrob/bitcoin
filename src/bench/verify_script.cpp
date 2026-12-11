@@ -59,7 +59,7 @@ static void VerifyScriptBench(benchmark::Bench& bench, ScriptType script_type)
     keystore.pubkeys.emplace(key_id, pubkey);
 
     // Create crediting and spending transactions with provided input type
-    const auto dest{[&]() -> CTxDestination {
+    const auto dest{[&]() -> Address {
         switch (script_type) {
         case ScriptType::P2WPKH: return WitnessV0KeyHash(pubkey);
         case ScriptType::P2TR_KeyPath: return WitnessV1Taproot(xonly_pubkey);

@@ -258,27 +258,28 @@ bool FillableSigningProvider::GetCScript(const CScriptID &hash, CScript& redeemS
     return false;
 }
 
-CKeyID GetKeyForDestination(const SigningProvider& store, const CTxDestination& dest)
+CKeyID GetKeyForDestination(const SigningProvider& store, const Address& dest)
 {
     // Only supports destinations which map to single public keys:
     // P2PKH, P2WPKH, P2SH-P2WPKH, P2TR
-    if (auto id = std::get_if<PKHash>(&dest)) {
+    if (auto id = dest.GetIf<PKHash>()) {
         return ToKeyID(*id);
     }
-    if (auto witness_id = std::get_if<WitnessV0KeyHash>(&dest)) {
+    if (auto witness_id = dest.GetIf<WitnessV0KeyHash>()) {
         return ToKeyID(*witness_id);
     }
-    if (auto script_hash = std::get_if<ScriptHash>(&dest)) {
+    if (auto script_hash = dest.GetIf<ScriptHash>()) {
         CScript script;
         CScriptID script_id = ToScriptID(*script_hash);
-        CTxDestination inner_dest;
-        if (store.GetCScript(script_id, script) && ExtractDestination(script, inner_dest)) {
-            if (auto inner_witness_id = std::get_if<WitnessV0KeyHash>(&inner_dest)) {
-                return ToKeyID(*inner_witness_id);
+        if (store.GetCScript(script_id, script)) {
+            if (auto inner_dest = Destination::FromScript(script).GetAddress()) {
+                if (auto inner_witness_id = inner_dest->GetIf<WitnessV0KeyHash>()) {
+                    return ToKeyID(*inner_witness_id);
+                }
             }
         }
     }
-    if (auto output_key = std::get_if<WitnessV1Taproot>(&dest)) {
+    if (auto output_key = dest.GetIf<WitnessV1Taproot>()) {
         TaprootSpendData spenddata;
         CPubKey pub;
         if (store.GetTaprootSpendData(*output_key, spenddata)

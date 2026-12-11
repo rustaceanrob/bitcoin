@@ -71,9 +71,8 @@ FUZZ_TARGET(script, .init = initialize_script)
                which_type == TxoutType::NONSTANDARD);
     }
 
-    CTxDestination address;
-    bool extract_destination_ret = ExtractDestination(script, address);
-    if (!extract_destination_ret) {
+    const Destination destination = Destination::FromScript(script);
+    if (!destination.GetAddress()) {
         assert(which_type == TxoutType::PUBKEY ||
                which_type == TxoutType::NONSTANDARD ||
                which_type == TxoutType::NULL_DATA ||
@@ -82,8 +81,10 @@ FUZZ_TARGET(script, .init = initialize_script)
     if (which_type == TxoutType::NONSTANDARD ||
         which_type == TxoutType::NULL_DATA ||
         which_type == TxoutType::MULTISIG) {
-        assert(!extract_destination_ret);
+        assert(!destination.GetAddress());
+        assert(!destination.GetPubKey());
     }
+    assert(destination.GetScript() == script);
 
     const FlatSigningProvider signing_provider;
     (void)InferDescriptor(script, signing_provider);
@@ -138,29 +139,27 @@ FUZZ_TARGET(script, .init = initialize_script)
     }
 
     {
-        const CTxDestination tx_destination_1{
-            fuzzed_data_provider.ConsumeBool() ?
-                DecodeDestination(fuzzed_data_provider.ConsumeRandomLengthString()) :
-                ConsumeTxDestination(fuzzed_data_provider)};
-        const CTxDestination tx_destination_2{ConsumeTxDestination(fuzzed_data_provider)};
-        const std::string encoded_dest{EncodeDestination(tx_destination_1)};
-        const UniValue json_dest{DescribeAddress(tx_destination_1)};
-        (void)GetKeyForDestination(/*store=*/{}, tx_destination_1);
-        const CScript dest{GetScriptForDestination(tx_destination_1)};
-        const bool valid{IsValidDestination(tx_destination_1)};
+        const std::optional<Address> decoded{fuzzed_data_provider.ConsumeBool() ? DecodeAddress(fuzzed_data_provider.ConsumeRandomLengthString()) : std::nullopt};
+        const Destination tx_destination_1{decoded ? Destination{*decoded} : ConsumeTxDestination(fuzzed_data_provider)};
+        const Destination tx_destination_2{ConsumeTxDestination(fuzzed_data_provider)};
+        const CScript dest{tx_destination_1.GetScript()};
 
-        if (!std::get_if<PubKeyDestination>(&tx_destination_1)) {
-            // Only try to round trip non-pubkey destinations since PubKeyDestination has no encoding
-            Assert(dest.empty() != valid);
-            Assert(tx_destination_1 == DecodeDestination(encoded_dest));
-            Assert(valid == IsValidDestinationString(encoded_dest));
+        if (const std::optional<Address> address_1 = tx_destination_1.GetAddress()) {
+            const std::string encoded_dest{EncodeAddress(*address_1)};
+            const UniValue json_dest{DescribeAddress(*address_1)};
+            (void)GetKeyForDestination(/*store=*/{}, *address_1);
+            Assert(!dest.empty());
+            Assert(DecodeAddress(encoded_dest) == *address_1);
+            Assert(IsValidDestinationString(encoded_dest));
+            if (const std::optional<Address> address_2 = tx_destination_2.GetAddress(); address_2 && *address_1 == *address_2) {
+                Assert(encoded_dest == EncodeAddress(*address_2));
+                Assert(json_dest.write() == DescribeAddress(*address_2).write());
+            }
         }
 
         (void)(tx_destination_1 < tx_destination_2);
         if (tx_destination_1 == tx_destination_2) {
-            Assert(encoded_dest == EncodeDestination(tx_destination_2));
-            Assert(json_dest.write() == DescribeAddress(tx_destination_2).write());
-            Assert(dest == GetScriptForDestination(tx_destination_2));
+            Assert(dest == tx_destination_2.GetScript());
         }
     }
 }

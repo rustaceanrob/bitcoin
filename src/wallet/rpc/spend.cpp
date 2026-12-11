@@ -36,7 +36,7 @@ using common::TransactionErrorString;
 using node::TransactionError;
 
 namespace wallet {
-std::vector<CRecipient> CreateRecipients(const std::vector<std::pair<CTxDestination, CAmount>>& outputs, const std::set<int>& subtract_fee_outputs)
+std::vector<CRecipient> CreateRecipients(const std::vector<std::pair<Destination, CAmount>>& outputs, const std::set<int>& subtract_fee_outputs)
 {
     std::vector<CRecipient> recipients;
     for (size_t i = 0; i < outputs.size(); ++i) {
@@ -541,13 +541,13 @@ CreatedTransactionResult FundTransaction(CWallet& wallet, const CMutableTransact
         }
 
         if (const UniValue* change_address = GetOptionWithAlias(options, "change_address", "changeAddress")) {
-            CTxDestination dest{DecodeDestination(change_address->get_str())};
+            const std::optional<Address> dest{DecodeAddress(change_address->get_str())};
 
-            if (!IsValidDestination(dest)) {
+            if (!dest) {
                 throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Change address must be a valid bitcoin address");
             }
 
-            coinControl.destChange = dest;
+            coinControl.destChange = *dest;
         }
 
         if (const UniValue* change_position_option = GetOptionWithAlias(options, "change_position", "changePosition")) {
@@ -831,11 +831,9 @@ RPCMethod fundrawtransaction()
         throw JSONRPCError(RPC_DESERIALIZATION_ERROR, "TX decode failed");
     }
     UniValue options = request.params[1];
-    std::vector<std::pair<CTxDestination, CAmount>> destinations;
+    std::vector<std::pair<Destination, CAmount>> destinations;
     for (const auto& tx_out : tx.vout) {
-        CTxDestination dest;
-        ExtractDestination(tx_out.scriptPubKey, dest);
-        destinations.emplace_back(dest, tx_out.nValue);
+        destinations.emplace_back(Destination::FromScript(tx_out.scriptPubKey), tx_out.nValue);
     }
     std::vector<std::string> dummy(destinations.size(), "dummy");
     std::vector<CRecipient> recipients = CreateRecipients(
@@ -1434,7 +1432,7 @@ RPCMethod sendall()
             InterpretFeeEstimationInstructions(/*conf_target=*/request.params[1], /*estimate_mode=*/request.params[2], /*fee_rate=*/request.params[3], options);
 
 
-            std::set<CTxDestination> addresses_without_amount;
+            std::set<Address> addresses_without_amount;
             UniValue recipient_key_value_pairs(UniValue::VARR);
             const UniValue& recipients{request.params[0]};
             for (unsigned int i = 0; i < recipients.size(); ++i) {
@@ -1445,11 +1443,11 @@ RPCMethod sendall()
                     recipient_key_value_pairs.push_back(std::move(rkvp));
                     // Store the decoded destination, so it matches the outputs below
                     // also when the address was given in another case (e.g. uppercase bech32)
-                    const CTxDestination dest{DecodeDestination(recipient.get_str())};
-                    if (!IsValidDestination(dest)) {
+                    const std::optional<Address> dest = DecodeAddress(recipient.get_str());
+                    if (!dest) {
                         throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, std::string("Invalid Bitcoin address: ") + recipient.get_str());
                     }
-                    addresses_without_amount.insert(dest);
+                    addresses_without_amount.insert(*dest);
                 } else {
                     recipient_key_value_pairs.push_back(recipient);
                 }
@@ -1622,9 +1620,8 @@ RPCMethod sendall()
 
             bool gave_remaining_to_first{false};
             for (CTxOut& out : rawTx.vout) {
-                CTxDestination dest;
-                ExtractDestination(out.scriptPubKey, dest);
-                if (addresses_without_amount.contains(dest)) {
+                const std::optional<Address> dest = Destination::FromScript(out.scriptPubKey).GetAddress();
+                if (dest && addresses_without_amount.contains(*dest)) {
                     out.nValue = per_output_without_amount;
                     if (!gave_remaining_to_first) {
                         out.nValue += remainder % addresses_without_amount.size();
@@ -1637,7 +1634,7 @@ RPCMethod sendall()
                 } else {
                     if (IsDust(out, pwallet->chain().relayDustFee())) {
                         // Specified output amount is dust
-                        throw JSONRPCError(RPC_INVALID_PARAMETER, strprintf("Specified output amount to %s is below dust threshold.", EncodeDestination(dest)));
+                        throw JSONRPCError(RPC_INVALID_PARAMETER, strprintf("Specified output amount to %s is below dust threshold.", dest ? EncodeAddress(*dest) : HexStr(out.scriptPubKey)));
                     }
                 }
             }

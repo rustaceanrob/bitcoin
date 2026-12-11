@@ -73,9 +73,9 @@ std::ostream& operator<<(std::ostream& os, const ByRatioNegSize<FeeFrac>& b)
     return os << "ByRatioNegSize(" << static_cast<const FeeFrac&>(b) << ")";
 }
 
-std::ostream& operator<<(std::ostream& os, const CNoDestination& dest)
+std::ostream& operator<<(std::ostream& os, const RawScript& dest)
 {
-    return os << strprintf("CNoDestination(script=%s)", dest.GetScript());
+    return os << strprintf("RawScript(script=%s)", dest.GetScript());
 }
 
 std::ostream& operator<<(std::ostream& os, const PubKeyDestination& dest)
@@ -116,17 +116,6 @@ std::ostream& operator<<(std::ostream& os, const PayToAnchor& p)
 std::ostream& operator<<(std::ostream& os, const WitnessV1Taproot& t)
 {
     return os << strprintf("WitnessV1Taproot(program=%s)", HexStr(t));
-}
-
-std::ostream& operator<<(std::ostream& os, const CTxDestination& dest)
-{
-    std::visit([&os](const auto& alt) { os << alt; }, dest);
-    return os;
-}
-
-std::ostream& operator<<(std::ostream& os, const RawScript& dest)
-{
-    return os << strprintf("RawScript(script=%s)", dest.GetScript());
 }
 
 std::ostream& operator<<(std::ostream& os, const Address& dest)

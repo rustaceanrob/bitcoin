@@ -68,20 +68,19 @@ static RPCMethod validateaddress()
         {
             std::string error_msg;
             std::vector<int> error_locations;
-            CTxDestination dest = DecodeDestination(request.params[0].get_str(), error_msg, &error_locations);
-            const bool isValid = IsValidDestination(dest);
-            CHECK_NONFATAL(isValid == error_msg.empty());
+            std::optional<Address> dest = DecodeAddress(request.params[0].get_str(), error_msg, &error_locations);
+            CHECK_NONFATAL(dest.has_value() == error_msg.empty());
 
             UniValue ret(UniValue::VOBJ);
-            ret.pushKV("isvalid", isValid);
-            if (isValid) {
-                std::string currentAddress = EncodeDestination(dest);
+            ret.pushKV("isvalid", dest.has_value());
+            if (dest) {
+                std::string currentAddress = EncodeAddress(*dest);
                 ret.pushKV("address", currentAddress);
 
-                CScript scriptPubKey = GetScriptForDestination(dest);
+                CScript scriptPubKey = dest->GetScript();
                 ret.pushKV("scriptPubKey", HexStr(scriptPubKey));
 
-                UniValue detail = DescribeAddress(dest);
+                UniValue detail = DescribeAddress(*dest);
                 ret.pushKVs(std::move(detail));
             } else {
                 UniValue error_indices(UniValue::VARR);
@@ -150,13 +149,13 @@ static RPCMethod createmultisig()
 
             FlatSigningProvider keystore;
             CScript inner;
-            const CTxDestination dest = AddAndGetMultisigDestination(required, pubkeys, output_type.value(), keystore, inner);
+            const Address dest = AddAndGetMultisigDestination(required, pubkeys, output_type.value(), keystore, inner);
 
             // Make the descriptor
             std::unique_ptr<Descriptor> descriptor = InferDescriptor(GetScriptForDestination(dest), keystore);
 
             UniValue result(UniValue::VOBJ);
-            result.pushKV("address", EncodeDestination(dest));
+            result.pushKV("address", EncodeAddress(dest));
             result.pushKV("redeemScript", HexStr(inner));
             result.pushKV("descriptor", descriptor->ToString());
 
@@ -242,17 +241,17 @@ static UniValue DeriveAddresses(const Descriptor* desc, int64_t range_begin, int
         }
 
         for (const CScript& script : scripts) {
-            CTxDestination dest;
-            if (!ExtractDestination(script, dest)) {
-                // ExtractDestination no longer returns true for P2PK since it doesn't have a corresponding address
-                // However combo will output P2PK and should just ignore that script
-                if (scripts.size() > 1 && std::get_if<PubKeyDestination>(&dest)) {
+            const Destination dest = Destination::FromScript(script);
+            const std::optional<Address> address = dest.GetAddress();
+            if (!address) {
+                // P2PK doesn't have a corresponding address, but combo will output P2PK and should just ignore that script
+                if (scripts.size() > 1 && dest.GetPubKey()) {
                     continue;
                 }
                 throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Descriptor does not have a corresponding address");
             }
 
-            addresses.push_back(EncodeDestination(dest));
+            addresses.push_back(EncodeAddress(*address));
         }
     }
 

@@ -328,7 +328,7 @@ public:
 };
 
 /** Return the CKeyID of the key involved in a script (if there is a unique one). */
-CKeyID GetKeyForDestination(const SigningProvider& store, const CTxDestination& dest);
+CKeyID GetKeyForDestination(const SigningProvider& store, const Address& dest);
 
 /** A signing provider to be used to interface with multiple signing providers at once. */
 class MultiSigningProvider: public SigningProvider {

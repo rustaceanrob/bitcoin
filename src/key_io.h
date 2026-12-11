@@ -30,9 +30,6 @@ std::string EncodeExtPubKey(const CExtPubKey& extpubkey);
  *  an extended private key; the second if it encodes an extended public key. */
 std::pair<CExtKey, CExtPubKey> DecodeExtKeyOrPubKey(std::string_view str);
 
-std::string EncodeDestination(const CTxDestination& dest);
-CTxDestination DecodeDestination(const std::string& str);
-CTxDestination DecodeDestination(const std::string& str, std::string& error_msg, std::vector<int>* error_locations = nullptr);
 std::string EncodeAddress(const Address& address);
 std::optional<Address> DecodeAddress(const std::string& str);
 std::optional<Address> DecodeAddress(const std::string& str, std::string& error_msg, std::vector<int>* error_locations = nullptr);

@@ -306,11 +306,11 @@ static void MutateTxAddOutAddr(CMutableTransaction& tx, const std::string& strIn
 
     // extract and validate ADDRESS
     const std::string& strAddr = vStrInputParts[1];
-    CTxDestination destination = DecodeDestination(strAddr);
-    if (!IsValidDestination(destination)) {
+    const std::optional<Address> destination = DecodeAddress(strAddr);
+    if (!destination) {
         throw std::runtime_error("invalid TX output address");
     }
-    CScript scriptPubKey = GetScriptForDestination(destination);
+    CScript scriptPubKey = destination->GetScript();
 
     // construct TxOut, append to transaction output list
     CTxOut txout(value, scriptPubKey);

@@ -238,7 +238,7 @@ CPubKey HexToPubKey(const std::string& hex_in)
 }
 
 // Creates a multisig address from a given list of public keys, number of signatures required, and the address type
-CTxDestination AddAndGetMultisigDestination(const int required, const std::vector<CPubKey>& pubkeys, OutputType type, FlatSigningProvider& keystore, CScript& script_out)
+Address AddAndGetMultisigDestination(const int required, const std::vector<CPubKey>& pubkeys, OutputType type, FlatSigningProvider& keystore, CScript& script_out)
 {
     // Gather public keys
     if (required < 1) {
@@ -266,25 +266,13 @@ CTxDestination AddAndGetMultisigDestination(const int required, const std::vecto
     }
 
     // Make the address
-    CTxDestination dest = AddAndGetDestinationForScript(keystore, script_out, type);
-
-    return dest;
+    return AddAndGetDestinationForScript(keystore, script_out, type);
 }
 
 class DescribeAddressVisitor
 {
 public:
     explicit DescribeAddressVisitor() = default;
-
-    UniValue operator()(const CNoDestination& dest) const
-    {
-        return UniValue(UniValue::VOBJ);
-    }
-
-    UniValue operator()(const PubKeyDestination& dest) const
-    {
-        return UniValue(UniValue::VOBJ);
-    }
 
     UniValue operator()(const PKHash& keyID) const
     {
@@ -350,9 +338,9 @@ public:
     }
 };
 
-UniValue DescribeAddress(const CTxDestination& dest)
+UniValue DescribeAddress(const Address& dest)
 {
-    return std::visit(DescribeAddressVisitor(), dest);
+    return dest.Visit(DescribeAddressVisitor());
 }
 
 /**

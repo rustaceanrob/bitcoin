@@ -85,25 +85,21 @@ void TestAddAddressesToSendBook(interfaces::Node& node)
 
     auto build_address{[]() {
         const WitnessV0KeyHash dest{GenerateRandomKey().GetPubKey()};
-        return std::make_pair(dest, QString::fromStdString(EncodeDestination(dest)));
+        return std::make_pair(dest, QString::fromStdString(EncodeAddress(dest)));
     }};
 
-    CTxDestination r_key_dest, s_key_dest;
-
     // Add a preexisting "receive" entry in the address book.
-    QString preexisting_r_address;
     QString r_label("already here (r)");
 
     // Add a preexisting "send" entry in the address book.
-    QString preexisting_s_address;
     QString s_label("already here (s)");
 
     // Define a new address (which should add to the address book successfully).
     QString new_address_a;
     QString new_address_b;
 
-    std::tie(r_key_dest, preexisting_r_address) = build_address();
-    std::tie(s_key_dest, preexisting_s_address) = build_address();
+    const auto [r_key_dest, preexisting_r_address] = build_address();
+    const auto [s_key_dest, preexisting_s_address] = build_address();
     std::tie(std::ignore, new_address_a) = build_address();
     std::tie(std::ignore, new_address_b) = build_address();
 

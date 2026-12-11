@@ -80,10 +80,10 @@ BOOST_AUTO_TEST_CASE(key_test1)
     BOOST_CHECK(!key2C.VerifyPubKey(pubkey2));
     BOOST_CHECK(key2C.VerifyPubKey(pubkey2C));
 
-    BOOST_CHECK_EQUAL(DecodeDestination(addr1),  CTxDestination(PKHash(pubkey1)));
-    BOOST_CHECK_EQUAL(DecodeDestination(addr2),  CTxDestination(PKHash(pubkey2)));
-    BOOST_CHECK_EQUAL(DecodeDestination(addr1C), CTxDestination(PKHash(pubkey1C)));
-    BOOST_CHECK_EQUAL(DecodeDestination(addr2C), CTxDestination(PKHash(pubkey2C)));
+    BOOST_CHECK_EQUAL(*DecodeAddress(addr1),  Address(PKHash(pubkey1)));
+    BOOST_CHECK_EQUAL(*DecodeAddress(addr2),  Address(PKHash(pubkey2)));
+    BOOST_CHECK_EQUAL(*DecodeAddress(addr1C), Address(PKHash(pubkey1C)));
+    BOOST_CHECK_EQUAL(*DecodeAddress(addr2C), Address(PKHash(pubkey2C)));
 
     for (int n=0; n<16; n++)
     {

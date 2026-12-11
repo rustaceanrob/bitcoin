@@ -35,10 +35,10 @@ using node::NodeContext;
 
 COutPoint generatetoaddress(const NodeContext& node, const std::string& address)
 {
-    const auto dest = DecodeDestination(address);
-    assert(IsValidDestination(dest));
+    const auto dest = DecodeAddress(address);
+    assert(dest);
     return MineBlock(node, {
-        .coinbase_output_script = GetScriptForDestination(dest),
+        .coinbase_output_script = dest->GetScript(),
     });
 }
 

@@ -551,7 +551,7 @@ static RPCMethod decodescript()
     }()};
 
     if (can_wrap) {
-        r.pushKV("p2sh", EncodeDestination(ScriptHash(script)));
+        r.pushKV("p2sh", EncodeAddress(ScriptHash(script)));
         // P2SH and witness programs cannot be wrapped in P2WSH, if this script
         // is a witness program, don't return addresses for a segwit programs.
         const bool can_wrap_P2WSH{[&] {
@@ -596,7 +596,7 @@ static RPCMethod decodescript()
                 segwitScr = GetScriptForDestination(WitnessV0ScriptHash(script));
             }
             ScriptToUniv(segwitScr, /*out=*/sr, /*include_hex=*/true, /*include_address=*/true, /*provider=*/&provider);
-            sr.pushKV("p2sh-segwit", EncodeDestination(ScriptHash(segwitScr)));
+            sr.pushKV("p2sh-segwit", EncodeAddress(ScriptHash(segwitScr)));
             r.pushKV("segwit", std::move(sr));
         }
     }

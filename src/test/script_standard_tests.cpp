@@ -21,12 +21,6 @@ using namespace util::hex_literals;
 
 BOOST_FIXTURE_TEST_SUITE(script_standard_tests, BasicTestingSetup)
 
-BOOST_AUTO_TEST_CASE(dest_default_is_no_dest)
-{
-    CTxDestination dest;
-    BOOST_CHECK(!IsValidDestination(dest));
-}
-
 BOOST_AUTO_TEST_CASE(script_standard_Solver_success)
 {
     CKey keys[3];
@@ -223,87 +217,6 @@ BOOST_AUTO_TEST_CASE(script_standard_Solver_failure)
     BOOST_CHECK_EQUAL(Solver(s, solutions), TxoutType::WITNESS_UNKNOWN);
 }
 
-BOOST_AUTO_TEST_CASE(script_standard_ExtractDestination)
-{
-    CKey key = GenerateRandomKey();
-    CPubKey pubkey = key.GetPubKey();
-
-    CScript s;
-    CTxDestination address;
-
-    // TxoutType::PUBKEY
-    s.clear();
-    s << ToByteVector(pubkey) << OP_CHECKSIG;
-    BOOST_CHECK(!ExtractDestination(s, address));
-    BOOST_CHECK_EQUAL(std::get<PubKeyDestination>(address), PubKeyDestination(pubkey));
-
-    // TxoutType::PUBKEYHASH
-    s.clear();
-    s << OP_DUP << OP_HASH160 << ToByteVector(pubkey.GetID()) << OP_EQUALVERIFY << OP_CHECKSIG;
-    BOOST_CHECK(ExtractDestination(s, address));
-    BOOST_CHECK_EQUAL(std::get<PKHash>(address), PKHash(pubkey));
-
-    // TxoutType::SCRIPTHASH
-    CScript redeemScript(s); // initialize with leftover P2PKH script
-    s.clear();
-    s << OP_HASH160 << ToByteVector(CScriptID(redeemScript)) << OP_EQUAL;
-    BOOST_CHECK(ExtractDestination(s, address));
-    BOOST_CHECK_EQUAL(std::get<ScriptHash>(address), ScriptHash(redeemScript));
-
-    // TxoutType::MULTISIG
-    s.clear();
-    s << OP_1 << ToByteVector(pubkey) << OP_1 << OP_CHECKMULTISIG;
-    BOOST_CHECK(!ExtractDestination(s, address));
-
-    // TxoutType::NULL_DATA
-    s.clear();
-    s << OP_RETURN << std::vector<unsigned char>({75});
-    BOOST_CHECK(!ExtractDestination(s, address));
-
-    // TxoutType::WITNESS_V0_KEYHASH
-    s.clear();
-    s << OP_0 << ToByteVector(pubkey.GetID());
-    BOOST_CHECK(ExtractDestination(s, address));
-    WitnessV0KeyHash keyhash;
-    CHash160().Write(pubkey).Finalize(keyhash);
-    BOOST_CHECK_EQUAL(std::get<WitnessV0KeyHash>(address), keyhash);
-
-    // TxoutType::WITNESS_V0_SCRIPTHASH
-    s.clear();
-    WitnessV0ScriptHash scripthash;
-    CSHA256().Write(redeemScript.data(), redeemScript.size()).Finalize(scripthash.begin());
-    s << OP_0 << ToByteVector(scripthash);
-    BOOST_CHECK(ExtractDestination(s, address));
-    BOOST_CHECK_EQUAL(std::get<WitnessV0ScriptHash>(address), scripthash);
-
-    // TxoutType::WITNESS_V1_TAPROOT
-    s.clear();
-    auto xpk = XOnlyPubKey(pubkey);
-    s << OP_1 << ToByteVector(xpk);
-    BOOST_CHECK(ExtractDestination(s, address));
-    BOOST_CHECK_EQUAL(std::get<WitnessV1Taproot>(address), WitnessV1Taproot(xpk));
-
-    // TxoutType::ANCHOR
-    s.clear();
-    s << OP_1 << ANCHOR_BYTES;
-    BOOST_CHECK(ExtractDestination(s, address));
-    BOOST_CHECK_EQUAL(std::get<PayToAnchor>(address), PayToAnchor());
-
-    // TxoutType::WITNESS_UNKNOWN with unknown version
-    // -> segwit version 1 with an undefined program size (33 bytes in this test case)
-    s.clear();
-    s << OP_1 << ToByteVector(pubkey);
-    BOOST_CHECK(ExtractDestination(s, address));
-    WitnessUnknown unk_v1{1, ToByteVector(pubkey)};
-    BOOST_CHECK_EQUAL(std::get<WitnessUnknown>(address), unk_v1);
-    s.clear();
-    // -> segwit versions 2+ are not specified yet
-    s << OP_2 << ToByteVector(xpk);
-    BOOST_CHECK(ExtractDestination(s, address));
-    WitnessUnknown unk_v2{2, ToByteVector(xpk)};
-    BOOST_CHECK_EQUAL(std::get<WitnessUnknown>(address), unk_v2);
-}
-
 BOOST_AUTO_TEST_CASE(script_standard_Destination_FromScript)
 {
     CKey key = GenerateRandomKey();
@@ -400,11 +313,6 @@ BOOST_AUTO_TEST_CASE(script_standard_GetScriptFor_)
     expected.clear();
     expected << OP_HASH160 << ToByteVector(CScriptID(redeemScript)) << OP_EQUAL;
     result = GetScriptForDestination(ScriptHash(redeemScript));
-    BOOST_CHECK_EQUAL(result, expected);
-
-    // CNoDestination
-    expected.clear();
-    result = GetScriptForDestination(CNoDestination());
     BOOST_CHECK_EQUAL(result, expected);
 
     // RawScript
@@ -532,7 +440,7 @@ BOOST_AUTO_TEST_CASE(script_standard_taproot_builder)
     builder.Finalize(key_inner);
     BOOST_CHECK(builder.IsValid());
     BOOST_CHECK(builder.IsComplete());
-    BOOST_CHECK_EQUAL(EncodeDestination(builder.GetOutput()), "bc1pj6gaw944fy0xpmzzu45ugqde4rz7mqj5kj0tg8kmr5f0pjq8vnaqgynnge");
+    BOOST_CHECK_EQUAL(EncodeAddress(builder.GetOutput()), "bc1pj6gaw944fy0xpmzzu45ugqde4rz7mqj5kj0tg8kmr5f0pjq8vnaqgynnge");
 }
 
 BOOST_AUTO_TEST_CASE(bip341_spk_test_vectors)
@@ -563,7 +471,7 @@ BOOST_AUTO_TEST_CASE(bip341_spk_test_vectors)
         parse_tree(vec["given"]["scriptTree"], 0);
         spktest.Finalize(XOnlyPubKey(ParseHex(vec["given"]["internalPubkey"].get_str())));
         BOOST_CHECK_EQUAL(HexStr(GetScriptForDestination(spktest.GetOutput())), vec["expected"]["scriptPubKey"].get_str());
-        BOOST_CHECK_EQUAL(EncodeDestination(spktest.GetOutput()), vec["expected"]["bip350Address"].get_str());
+        BOOST_CHECK_EQUAL(EncodeAddress(spktest.GetOutput()), vec["expected"]["bip350Address"].get_str());
         auto spend_data = spktest.GetSpendData();
         BOOST_CHECK_EQUAL(vec["intermediary"]["merkleRoot"].isNull(), spend_data.merkle_root.IsNull());
         if (!spend_data.merkle_root.IsNull()) {

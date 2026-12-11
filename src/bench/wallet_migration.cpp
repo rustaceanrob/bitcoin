@@ -45,7 +45,7 @@ static void WalletMigration(benchmark::Bench& bench)
     int NUM_WATCH_ONLY_ADDR = 20;
 
     // Add watch-only addresses
-    std::vector<std::pair<CScript, CTxDestination>> scripts_watch_only;
+    std::vector<std::pair<CScript, Address>> scripts_watch_only;
     for (int w = 0; w < NUM_WATCH_ONLY_ADDR; ++w) {
         CKey key = GenerateRandomKey();
         const PKHash dest{key.GetPubKey()};
@@ -85,7 +85,7 @@ static void WalletMigration(benchmark::Bench& bench)
                 // Load key, scripts and create address book record
                 CPubKey pubkey = key.GetPubKey();
                 Assert(legacy_spkm->LoadKey(key, pubkey));
-                CTxDestination dest{PKHash(pubkey)};
+                Address dest{PKHash(pubkey)};
                 Assert(wallet->SetAddressBook(dest, strprintf("legacy_%d", j), /*purpose=*/std::nullopt));
 
                 CMutableTransaction mtx;

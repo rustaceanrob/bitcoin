@@ -61,10 +61,10 @@ bool ScriptIsChange(const CWallet& wallet, const CScript& script)
     AssertLockHeld(wallet.cs_wallet);
     if (wallet.IsMine(script))
     {
-        CTxDestination address;
-        if (!ExtractDestination(script, address))
+        const auto address = Destination::FromScript(script).GetAddress();
+        if (!address)
             return true;
-        if (!wallet.FindAddressBookEntry(address)) {
+        if (!wallet.FindAddressBookEntry(*address)) {
             return true;
         }
     }
@@ -171,10 +171,7 @@ void CachedTxGetAmounts(const CWallet& wallet, const CWalletTx& wtx,
             continue;
 
         // In either case, we need to get the destination address
-        CTxDestination address;
-        ExtractDestination(txout.scriptPubKey, address);
-
-        COutputEntry output = {address, txout.nValue, (int)i};
+        COutputEntry output = {Destination::FromScript(txout.scriptPubKey), txout.nValue, (int)i};
 
         // If we are debited by the transaction, add the output as a "sent" entry
         if (nDebit > 0)
@@ -288,9 +285,9 @@ Balance GetBalance(const CWallet& wallet, const int min_depth, bool avoid_reuse,
     return ret;
 }
 
-std::map<CTxDestination, CAmount> GetAddressBalances(const CWallet& wallet)
+std::map<Address, CAmount> GetAddressBalances(const CWallet& wallet)
 {
-    std::map<CTxDestination, CAmount> balances;
+    std::map<Address, CAmount> balances;
 
     {
         LOCK(wallet.cs_wallet);
@@ -304,23 +301,23 @@ std::map<CTxDestination, CAmount> GetAddressBalances(const CWallet& wallet)
             int nDepth = wallet.GetTxDepthInMainChain(wtx);
             if (nDepth < (CachedTxIsFromMe(wallet, wtx) ? 0 : 1)) continue;
 
-            CTxDestination addr;
             Assume(wallet.IsMine(txo.GetTxOut()));
-            if(!ExtractDestination(txo.GetTxOut().scriptPubKey, addr)) continue;
+            const auto addr = Destination::FromScript(txo.GetTxOut().scriptPubKey).GetAddress();
+            if (!addr) continue;
 
             CAmount n = wallet.IsSpent(outpoint) ? 0 : txo.GetTxOut().nValue;
-            balances[addr] += n;
+            balances[*addr] += n;
         }
     }
 
     return balances;
 }
 
-std::set< std::set<CTxDestination> > GetAddressGroupings(const CWallet& wallet)
+std::set< std::set<Address> > GetAddressGroupings(const CWallet& wallet)
 {
     AssertLockHeld(wallet.cs_wallet);
-    std::set< std::set<CTxDestination> > groupings;
-    std::set<CTxDestination> grouping;
+    std::set< std::set<Address> > groupings;
+    std::set<Address> grouping;
 
     for (const auto& walletEntry : wallet.mapWallet)
     {
@@ -332,12 +329,12 @@ std::set< std::set<CTxDestination> > GetAddressGroupings(const CWallet& wallet)
             // group all input addresses with each other
             for (const CTxIn& txin : wtx.GetTx()->vin)
             {
-                CTxDestination address;
                 if(!InputIsMine(wallet, txin)) /* If this input isn't mine, ignore it */
                     continue;
-                if(!ExtractDestination(wallet.mapWallet.at(txin.prevout.hash).GetTx()->vout[txin.prevout.n].scriptPubKey, address))
+                const auto address = Destination::FromScript(wallet.mapWallet.at(txin.prevout.hash).GetTx()->vout[txin.prevout.n].scriptPubKey).GetAddress();
+                if (!address)
                     continue;
-                grouping.insert(address);
+                grouping.insert(*address);
                 any_mine = true;
             }
 
@@ -347,10 +344,10 @@ std::set< std::set<CTxDestination> > GetAddressGroupings(const CWallet& wallet)
                for (const CTxOut& txout : wtx.GetTx()->vout)
                    if (OutputIsChange(wallet, txout))
                    {
-                       CTxDestination txoutAddr;
-                       if(!ExtractDestination(txout.scriptPubKey, txoutAddr))
+                       const auto txoutAddr = Destination::FromScript(txout.scriptPubKey).GetAddress();
+                       if (!txoutAddr)
                            continue;
-                       grouping.insert(txoutAddr);
+                       grouping.insert(*txoutAddr);
                    }
             }
             if (grouping.size() > 0)
@@ -364,29 +361,29 @@ std::set< std::set<CTxDestination> > GetAddressGroupings(const CWallet& wallet)
         for (const auto& txout : wtx.GetTx()->vout)
             if (wallet.IsMine(txout))
             {
-                CTxDestination address;
-                if(!ExtractDestination(txout.scriptPubKey, address))
+                const auto address = Destination::FromScript(txout.scriptPubKey).GetAddress();
+                if (!address)
                     continue;
-                grouping.insert(address);
+                grouping.insert(*address);
                 groupings.insert(grouping);
                 grouping.clear();
             }
     }
 
-    std::set< std::set<CTxDestination>* > uniqueGroupings; // a set of pointers to groups of addresses
-    std::map< CTxDestination, std::set<CTxDestination>* > setmap;  // map addresses to the unique group containing it
-    for (const std::set<CTxDestination>& _grouping : groupings)
+    std::set< std::set<Address>* > uniqueGroupings; // a set of pointers to groups of addresses
+    std::map< Address, std::set<Address>* > setmap;  // map addresses to the unique group containing it
+    for (const std::set<Address>& _grouping : groupings)
     {
         // make a set of all the groups hit by this new group
-        std::set< std::set<CTxDestination>* > hits;
-        std::map< CTxDestination, std::set<CTxDestination>* >::iterator it;
-        for (const CTxDestination& address : _grouping)
+        std::set< std::set<Address>* > hits;
+        std::map< Address, std::set<Address>* >::iterator it;
+        for (const Address& address : _grouping)
             if ((it = setmap.find(address)) != setmap.end())
                 hits.insert((*it).second);
 
         // merge all hit groups into a new single group and delete old groups
-        std::set<CTxDestination>* merged = new std::set<CTxDestination>(_grouping);
-        for (std::set<CTxDestination>* hit : hits)
+        std::set<Address>* merged = new std::set<Address>(_grouping);
+        for (std::set<Address>* hit : hits)
         {
             merged->insert(hit->begin(), hit->end());
             uniqueGroupings.erase(hit);
@@ -395,12 +392,12 @@ std::set< std::set<CTxDestination> > GetAddressGroupings(const CWallet& wallet)
         uniqueGroupings.insert(merged);
 
         // update setmap
-        for (const CTxDestination& element : *merged)
+        for (const Address& element : *merged)
             setmap[element] = merged;
     }
 
-    std::set< std::set<CTxDestination> > ret;
-    for (const std::set<CTxDestination>* uniqueGrouping : uniqueGroupings)
+    std::set< std::set<Address> > ret;
+    for (const std::set<Address>* uniqueGrouping : uniqueGroupings)
     {
         ret.insert(*uniqueGrouping);
         delete uniqueGrouping;

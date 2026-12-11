@@ -30,7 +30,7 @@ CAmount CachedTxGetDebit(const CWallet& wallet, const CWalletTx& wtx, bool avoid
 CAmount CachedTxGetChange(const CWallet& wallet, const CWalletTx& wtx);
 struct COutputEntry
 {
-    CTxDestination destination;
+    Destination destination;
     CAmount amount;
     int vout;
 };
@@ -52,8 +52,8 @@ struct Balance {
 };
 Balance GetBalance(const CWallet& wallet, int min_depth = 0, bool avoid_reuse = true, bool include_nonmempool = false);
 
-std::map<CTxDestination, CAmount> GetAddressBalances(const CWallet& wallet);
-std::set<std::set<CTxDestination>> GetAddressGroupings(const CWallet& wallet) EXCLUSIVE_LOCKS_REQUIRED(wallet.cs_wallet);
+std::map<Address, CAmount> GetAddressBalances(const CWallet& wallet);
+std::set<std::set<Address>> GetAddressGroupings(const CWallet& wallet) EXCLUSIVE_LOCKS_REQUIRED(wallet.cs_wallet);
 } // namespace wallet
 
 #endif // BITCOIN_WALLET_RECEIVE_H

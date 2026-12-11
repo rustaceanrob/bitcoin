@@ -78,9 +78,6 @@ public:
         ConvertBits<8, 5, true>([&](unsigned char c) { data.push_back(c); }, program.begin(), program.end());
         return bech32::Encode(bech32::Encoding::BECH32M, m_params.Bech32HRP(), data);
     }
-
-    std::string operator()(const CNoDestination& no) const { return {}; }
-    std::string operator()(const PubKeyDestination& pk) const { return {}; }
 };
 
 std::optional<Address> DecodeAddress(const std::string& str, const CChainParams& params, std::string& error_str, std::vector<int>* error_locations)
@@ -308,11 +305,6 @@ std::string EncodeExtKey(const CExtKey& key)
     return ret;
 }
 
-std::string EncodeDestination(const CTxDestination& dest)
-{
-    return std::visit(DestinationEncoder(Params()), dest);
-}
-
 std::string EncodeAddress(const Address& address)
 {
     return address.Visit(DestinationEncoder(Params()));
@@ -327,19 +319,6 @@ std::optional<Address> DecodeAddress(const std::string& str)
 {
     std::string error_msg;
     return DecodeAddress(str, error_msg);
-}
-
-CTxDestination DecodeDestination(const std::string& str, std::string& error_msg, std::vector<int>* error_locations)
-{
-    const std::optional<Address> address{DecodeAddress(str, error_msg, error_locations)};
-    if (!address) return CNoDestination();
-    return address->Visit([](const auto& kind) -> CTxDestination { return kind; });
-}
-
-CTxDestination DecodeDestination(const std::string& str)
-{
-    std::string error_msg;
-    return DecodeDestination(str, error_msg);
 }
 
 bool IsValidDestinationString(const std::string& str, const CChainParams& params)

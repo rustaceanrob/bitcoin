@@ -976,20 +976,19 @@ bool CWallet::MarkReplaced(const Txid& originalHash, const Txid& newHash)
     return success;
 }
 
-void CWallet::SetSpentKeyState(WalletBatch& batch, const Txid& hash, unsigned int n, bool used, std::set<CTxDestination>& tx_destinations)
+void CWallet::SetSpentKeyState(WalletBatch& batch, const Txid& hash, unsigned int n, bool used, std::set<Address>& tx_destinations)
 {
     AssertLockHeld(cs_wallet);
     const CWalletTx* srctx = GetWalletTx(hash);
     if (!srctx) return;
 
-    CTxDestination dst;
-    if (ExtractDestination(srctx->GetTx()->vout[n].scriptPubKey, dst)) {
-        if (IsMine(dst)) {
-            if (used != IsAddressPreviouslySpent(dst)) {
+    if (auto dst = Destination::FromScript(srctx->GetTx()->vout[n].scriptPubKey).GetAddress()) {
+        if (IsMine(*dst)) {
+            if (used != IsAddressPreviouslySpent(*dst)) {
                 if (used) {
-                    tx_destinations.insert(dst);
+                    tx_destinations.insert(*dst);
                 }
-                SetAddressPreviouslySpent(batch, dst, used);
+                SetAddressPreviouslySpent(batch, *dst, used);
             }
         }
     }
@@ -998,14 +997,8 @@ void CWallet::SetSpentKeyState(WalletBatch& batch, const Txid& hash, unsigned in
 bool CWallet::IsSpentKey(const CScript& scriptPubKey) const
 {
     AssertLockHeld(cs_wallet);
-    CTxDestination dest;
-    if (!ExtractDestination(scriptPubKey, dest)) {
-        return false;
-    }
-    if (IsAddressPreviouslySpent(dest)) {
-        return true;
-    }
-    return false;
+    const auto dest = Destination::FromScript(scriptPubKey).GetAddress();
+    return dest && IsAddressPreviouslySpent(*dest);
 }
 
 CWalletTx* CWallet::AddToWallet(CTransactionRef tx, const TxState& state, const UpdateWalletTxFn& update_wtx, bool rescanning_old_block)
@@ -1018,7 +1011,7 @@ CWalletTx* CWallet::AddToWallet(CTransactionRef tx, const TxState& state, const 
 
     if (IsWalletFlagSet(WALLET_FLAG_AVOID_REUSE)) {
         // Mark used destinations
-        std::set<CTxDestination> tx_destinations;
+        std::set<Address> tx_destinations;
 
         for (const CTxIn& txin : tx->vin) {
             const COutPoint& op = txin.prevout;
@@ -1208,8 +1201,10 @@ bool CWallet::AddToWalletIfInvolvingMe(const CTransactionRef& ptx, const SyncTxS
                         // If this is a receiving address and it's not in the address book yet
                         // (e.g. it wasn't generated on this node or we're restoring from backup)
                         // add it to the address book for proper transaction accounting
-                        if (!*dest.internal && !FindAddressBookEntry(dest.dest, /* allow_change= */ false)) {
-                            SetAddressBook(dest.dest, "", AddressPurpose::RECEIVE);
+                        if (*dest.internal) continue;
+                        const auto address = dest.dest.GetAddress();
+                        if (address && !FindAddressBookEntry(*address, /* allow_change= */ false)) {
+                            SetAddressBook(*address, "", AddressPurpose::RECEIVE);
                         }
                     }
                 }
@@ -1609,10 +1604,10 @@ bool CWallet::IsMine(const CTxOut& txout) const
     return IsMine(txout.scriptPubKey);
 }
 
-bool CWallet::IsMine(const CTxDestination& dest) const
+bool CWallet::IsMine(const Destination& dest) const
 {
     AssertLockHeld(cs_wallet);
-    return IsMine(GetScriptForDestination(dest));
+    return IsMine(dest.GetScript());
 }
 
 bool CWallet::IsMine(const CScript& script) const
@@ -2080,13 +2075,15 @@ OutputType CWallet::TransactionChangeType(const std::optional<OutputType>& chang
     bool any_pkh{false};
 
     for (const auto& recipient : vecSend) {
-        if (std::get_if<WitnessV1Taproot>(&recipient.dest)) {
+        const auto address = recipient.dest.GetAddress();
+        if (!address) continue;
+        if (address->GetIf<WitnessV1Taproot>()) {
             any_tr = true;
-        } else if (std::get_if<WitnessV0KeyHash>(&recipient.dest)) {
+        } else if (address->GetIf<WitnessV0KeyHash>()) {
             any_wpkh = true;
-        } else if (std::get_if<ScriptHash>(&recipient.dest)) {
+        } else if (address->GetIf<ScriptHash>()) {
             any_sh = true;
-        } else if (std::get_if<PKHash>(&recipient.dest)) {
+        } else if (address->GetIf<PKHash>()) {
             any_pkh = true;
         }
     }
@@ -2299,14 +2296,14 @@ void CWallet::ClearInMemoryTxStateForTest()
     nOrderPosNext = 0;
 }
 
-bool CWallet::SetAddressBookWithDB(WalletBatch& batch, const CTxDestination& address, const std::string& strName, const std::optional<AddressPurpose>& new_purpose)
+bool CWallet::SetAddressBookWithDB(WalletBatch& batch, const Address& address, const std::string& strName, const std::optional<AddressPurpose>& new_purpose)
 {
     bool fUpdated = false;
     bool is_mine;
     std::optional<AddressPurpose> purpose;
     {
         LOCK(cs_wallet);
-        std::map<CTxDestination, CAddressBookData>::iterator mi = m_address_book.find(address);
+        std::map<Address, CAddressBookData>::iterator mi = m_address_book.find(address);
         fUpdated = mi != m_address_book.end() && !mi->second.IsChange();
 
         CAddressBookData& record = mi != m_address_book.end() ? mi->second : m_address_book[address];
@@ -2318,7 +2315,7 @@ bool CWallet::SetAddressBookWithDB(WalletBatch& batch, const CTxDestination& add
         purpose = record.purpose;
     }
 
-    const std::string& encoded_dest = EncodeDestination(address);
+    const std::string& encoded_dest = EncodeAddress(address);
     if (new_purpose && !batch.WritePurpose(encoded_dest, PurposeToString(*new_purpose))) {
         WalletLogPrintf("Error: fail to write address book 'purpose' entry");
         return false;
@@ -2335,22 +2332,22 @@ bool CWallet::SetAddressBookWithDB(WalletBatch& batch, const CTxDestination& add
     return true;
 }
 
-bool CWallet::SetAddressBook(const CTxDestination& address, const std::string& strName, const std::optional<AddressPurpose>& purpose)
+bool CWallet::SetAddressBook(const Address& address, const std::string& strName, const std::optional<AddressPurpose>& purpose)
 {
     WalletBatch batch(GetDatabase());
     return SetAddressBookWithDB(batch, address, strName, purpose);
 }
 
-bool CWallet::DelAddressBook(const CTxDestination& address)
+bool CWallet::DelAddressBook(const Address& address)
 {
     return RunWithinTxn(GetDatabase(), /*process_desc=*/"address book entry removal", [&](WalletBatch& batch){
         return DelAddressBookWithDB(batch, address);
     });
 }
 
-bool CWallet::DelAddressBookWithDB(WalletBatch& batch, const CTxDestination& address)
+bool CWallet::DelAddressBookWithDB(WalletBatch& batch, const Address& address)
 {
-    const std::string& dest = EncodeDestination(address);
+    const std::string& dest = EncodeAddress(address);
     {
         LOCK(cs_wallet);
         // If we want to delete receiving addresses, we should avoid calling EraseAddressData because it will delete the previously_spent value. Could instead just erase the label so it becomes a change address, and keep the data.
@@ -2420,7 +2417,7 @@ bool CWallet::TopUpKeyPool(unsigned int kpSize)
     return res;
 }
 
-util::Result<CTxDestination> CWallet::GetNewDestination(const OutputType type, const std::string& label)
+util::Result<Address> CWallet::GetNewDestination(const OutputType type, const std::string& label)
 {
     LOCK(cs_wallet);
     auto spk_man = GetScriptPubKeyMan(type, /*internal=*/false);
@@ -2436,7 +2433,7 @@ util::Result<CTxDestination> CWallet::GetNewDestination(const OutputType type, c
     return op_dest;
 }
 
-util::Result<CTxDestination> CWallet::GetNewChangeDestination(const OutputType type)
+util::Result<Address> CWallet::GetNewChangeDestination(const OutputType type)
 {
     LOCK(cs_wallet);
 
@@ -2447,13 +2444,13 @@ util::Result<CTxDestination> CWallet::GetNewChangeDestination(const OutputType t
     return op_dest;
 }
 
-void CWallet::MarkDestinationsDirty(const std::set<CTxDestination>& destinations) {
+void CWallet::MarkDestinationsDirty(const std::set<Address>& destinations) {
     for (auto& entry : mapWallet) {
         CWalletTx& wtx = entry.second;
         if (wtx.m_is_cache_empty) continue;
         for (unsigned int i = 0; i < wtx.GetTx()->vout.size(); i++) {
-            CTxDestination dst;
-            if (ExtractDestination(wtx.GetTx()->vout[i].scriptPubKey, dst) && destinations.contains(dst)) {
+            const auto dst = Destination::FromScript(wtx.GetTx()->vout[i].scriptPubKey).GetAddress();
+            if (dst && destinations.contains(*dst)) {
                 wtx.MarkDirty();
                 break;
             }
@@ -2464,18 +2461,18 @@ void CWallet::MarkDestinationsDirty(const std::set<CTxDestination>& destinations
 void CWallet::ForEachAddrBookEntry(const ListAddrBookFunc& func) const
 {
     AssertLockHeld(cs_wallet);
-    for (const std::pair<const CTxDestination, CAddressBookData>& item : m_address_book) {
+    for (const std::pair<const Address, CAddressBookData>& item : m_address_book) {
         const auto& entry = item.second;
         func(item.first, entry.GetLabel(), entry.IsChange(), entry.purpose);
     }
 }
 
-std::vector<CTxDestination> CWallet::ListAddrBookAddresses(const std::optional<AddrBookFilter>& _filter) const
+std::vector<Address> CWallet::ListAddrBookAddresses(const std::optional<AddrBookFilter>& _filter) const
 {
     AssertLockHeld(cs_wallet);
-    std::vector<CTxDestination> result;
+    std::vector<Address> result;
     AddrBookFilter filter = _filter ? *_filter : AddrBookFilter();
-    ForEachAddrBookEntry([&result, &filter](const CTxDestination& dest, const std::string& label, bool is_change, const std::optional<AddressPurpose>& purpose) {
+    ForEachAddrBookEntry([&result, &filter](const Address& dest, const std::string& label, bool is_change, const std::optional<AddressPurpose>& purpose) {
         // Filter by change
         if (filter.ignore_change && is_change) return;
         // Filter by label
@@ -2490,7 +2487,7 @@ std::set<std::string> CWallet::ListAddrBookLabels(const std::optional<AddressPur
 {
     AssertLockHeld(cs_wallet);
     std::set<std::string> label_set;
-    ForEachAddrBookEntry([&](const CTxDestination& _dest, const std::string& _label,
+    ForEachAddrBookEntry([&](const Address& _dest, const std::string& _label,
                              bool _is_change, const std::optional<AddressPurpose>& _purpose) {
         if (_is_change) return;
         if (!purpose || purpose == _purpose) {
@@ -2500,7 +2497,7 @@ std::set<std::string> CWallet::ListAddrBookLabels(const std::optional<AddressPur
     return label_set;
 }
 
-util::Result<CTxDestination> ReserveDestination::GetReservedDestination(bool internal)
+util::Result<Address> ReserveDestination::GetReservedDestination(bool internal)
 {
     m_spk_man = pwallet->GetScriptPubKeyMan(type, internal);
     if (!m_spk_man) {
@@ -2514,7 +2511,7 @@ util::Result<CTxDestination> ReserveDestination::GetReservedDestination(bool int
         nIndex = index;
         address = *op_address;
     }
-    return address;
+    return *address;
 }
 
 void ReserveDestination::KeepDestination()
@@ -2523,7 +2520,7 @@ void ReserveDestination::KeepDestination()
         m_spk_man->KeepDestination(nIndex, type);
     }
     nIndex = -1;
-    address = CNoDestination();
+    address.reset();
 }
 
 void ReserveDestination::ReturnDestination()
@@ -2532,12 +2529,12 @@ void ReserveDestination::ReturnDestination()
         m_spk_man->ReturnDestination(nIndex);
     }
     nIndex = -1;
-    address = CNoDestination();
+    address.reset();
 }
 
-util::Result<void> CWallet::DisplayAddress(const CTxDestination& dest)
+util::Result<void> CWallet::DisplayAddress(const Address& dest)
 {
-    CScript scriptPubKey = GetScriptForDestination(dest);
+    CScript scriptPubKey = dest.GetScript();
     for (const auto& spk_man : GetScriptPubKeyMans(scriptPubKey)) {
         auto signer_spk_man = dynamic_cast<ExternalSignerScriptPubKeyMan *>(spk_man);
         if (signer_spk_man == nullptr) {
@@ -2682,11 +2679,8 @@ unsigned int CWallet::ComputeTimeSmart(const CWalletTx& wtx, bool rescanning_old
     return nTimeSmart;
 }
 
-bool CWallet::SetAddressPreviouslySpent(WalletBatch& batch, const CTxDestination& dest, bool used)
+bool CWallet::SetAddressPreviouslySpent(WalletBatch& batch, const Address& dest, bool used)
 {
-    if (std::get_if<CNoDestination>(&dest))
-        return false;
-
     if (!used) {
         if (auto* data{common::FindKey(m_address_book, dest)}) data->previously_spent = false;
         return batch.WriteAddressPreviouslySpent(dest, false);
@@ -2696,17 +2690,17 @@ bool CWallet::SetAddressPreviouslySpent(WalletBatch& batch, const CTxDestination
     return batch.WriteAddressPreviouslySpent(dest, true);
 }
 
-void CWallet::LoadAddressPreviouslySpent(const CTxDestination& dest)
+void CWallet::LoadAddressPreviouslySpent(const Address& dest)
 {
     m_address_book[dest].previously_spent = true;
 }
 
-void CWallet::LoadAddressReceiveRequest(const CTxDestination& dest, const std::string& id, const std::string& request)
+void CWallet::LoadAddressReceiveRequest(const Address& dest, const std::string& id, const std::string& request)
 {
     m_address_book[dest].receive_requests[id] = request;
 }
 
-bool CWallet::IsAddressPreviouslySpent(const CTxDestination& dest) const
+bool CWallet::IsAddressPreviouslySpent(const Address& dest) const
 {
     if (auto* data{common::FindKey(m_address_book, dest)}) return data->previously_spent;
     return false;
@@ -2723,14 +2717,14 @@ std::vector<std::string> CWallet::GetAddressReceiveRequests() const
     return values;
 }
 
-bool CWallet::SetAddressReceiveRequest(WalletBatch& batch, const CTxDestination& dest, const std::string& id, const std::string& value)
+bool CWallet::SetAddressReceiveRequest(WalletBatch& batch, const Address& dest, const std::string& id, const std::string& value)
 {
     if (!batch.WriteAddressReceiveRequest(dest, id, value)) return false;
     m_address_book[dest].receive_requests[id] = value;
     return true;
 }
 
-bool CWallet::EraseAddressReceiveRequest(WalletBatch& batch, const CTxDestination& dest, const std::string& id)
+bool CWallet::EraseAddressReceiveRequest(WalletBatch& batch, const Address& dest, const std::string& id)
 {
     if (!batch.EraseAddressReceiveRequest(dest, id)) return false;
     m_address_book[dest].receive_requests.erase(id);
@@ -3122,7 +3116,7 @@ bool CWallet::AttachChain(const std::shared_ptr<CWallet>& walletInstance, interf
     return true;
 }
 
-const CAddressBookData* CWallet::FindAddressBookEntry(const CTxDestination& dest, bool allow_change) const
+const CAddressBookData* CWallet::FindAddressBookEntry(const Address& dest, bool allow_change) const
 {
     const auto& address_book_it = m_address_book.find(dest);
     if (address_book_it == m_address_book.end()) return nullptr;
@@ -3596,9 +3590,8 @@ util::Result<std::reference_wrapper<DescriptorScriptPubKeyMan>> CWallet::AddWall
 
         if (!internal) {
             for (const auto& script : script_pub_keys) {
-                CTxDestination dest;
-                if (ExtractDestination(script, dest)) {
-                    SetAddressBook(dest, label, AddressPurpose::RECEIVE);
+                if (auto dest = Destination::FromScript(script).GetAddress()) {
+                    SetAddressBook(*dest, label, AddressPurpose::RECEIVE);
                 }
             }
         }

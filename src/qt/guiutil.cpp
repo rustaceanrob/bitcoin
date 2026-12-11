@@ -240,9 +240,9 @@ QString formatBitcoinURI(const SendCoinsRecipient &info)
 
 bool isDust(interfaces::Node& node, const QString& address, const CAmount& amount)
 {
-    CTxDestination dest = DecodeDestination(address.toStdString());
-    CScript script = GetScriptForDestination(dest);
-    CTxOut txOut(amount, script);
+    const std::optional<Address> dest = DecodeAddress(address.toStdString());
+    if (!dest) return false;
+    CTxOut txOut(amount, dest->GetScript());
     return IsDust(txOut, node.getDustRelayFee());
 }
 

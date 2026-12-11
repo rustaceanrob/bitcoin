@@ -136,16 +136,14 @@ FUZZ_TARGET(scriptpubkeyman, .init = initialize_spkm)
                 auto spks{spk_manager->GetScriptPubKeys()};
                 for (const CScript& spk : spks) {
                     assert(spk_manager->IsMine(spk));
-                    CTxDestination dest;
-                    bool extract_dest{ExtractDestination(spk, dest)};
-                    if (extract_dest) {
+                    if (const std::optional<Address> dest = Destination::FromScript(spk).GetAddress()) {
                         const std::string msg{fuzzed_data_provider.ConsumeRandomLengthString()};
-                        PKHash pk_hash{std::get_if<PKHash>(&dest) && fuzzed_data_provider.ConsumeBool() ?
-                                           *std::get_if<PKHash>(&dest) :
+                        PKHash pk_hash{dest->GetIf<PKHash>() && fuzzed_data_provider.ConsumeBool() ?
+                                           *dest->GetIf<PKHash>() :
                                            PKHash{ConsumeUInt160(fuzzed_data_provider)}};
                         std::string str_sig;
                         (void)spk_manager->SignMessage(msg, pk_hash, str_sig);
-                        (void)spk_manager->GetMetadata(dest);
+                        (void)spk_manager->GetMetadata(*dest);
                     }
                 }
             },
@@ -164,7 +162,6 @@ FUZZ_TARGET(scriptpubkeyman, .init = initialize_spkm)
                     if (output_type.has_value()) {
                         auto dest{spk_manager->GetNewDestination(*output_type)};
                         if (dest) {
-                            assert(IsValidDestination(*dest));
                             assert(spk_manager->IsHDEnabled());
                         }
                     }
@@ -270,7 +267,7 @@ FUZZ_TARGET(spkm_migration, .init = initialize_spkm_migration)
     if (!pub_key || !pub_key->IsFullyValid()) return;
     auto script_dest{GetScriptForDestination(WitnessV0KeyHash{*pub_key})};
     if (fuzzed_data_provider.ConsumeBool()) {
-        script_dest = GetScriptForDestination(CTxDestination{PKHash(*pub_key)});
+        script_dest = GetScriptForDestination(PKHash(*pub_key));
     }
     if (legacy_data.LoadWatchOnly(script_dest)) watch_only = true;
 
@@ -292,7 +289,7 @@ FUZZ_TARGET(spkm_migration, .init = initialize_spkm_migration)
                 CallOneOf(
                     fuzzed_data_provider,
                     [&] {
-                        script = GetScriptForDestination(CTxDestination{PKHash(pub_key)});
+                        script = GetScriptForDestination(PKHash(pub_key));
                     },
                     [&] {
                         script = GetScriptForDestination(WitnessV0KeyHash(pub_key));

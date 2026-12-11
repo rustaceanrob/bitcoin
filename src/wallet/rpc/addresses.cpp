@@ -64,7 +64,7 @@ RPCMethod getnewaddress()
         throw JSONRPCError(RPC_WALLET_KEYPOOL_RAN_OUT, util::ErrorString(op_dest).original);
     }
 
-    return EncodeDestination(*op_dest);
+    return EncodeAddress(*op_dest);
 },
     };
 }
@@ -109,7 +109,7 @@ RPCMethod getrawchangeaddress()
     if (!op_dest) {
         throw JSONRPCError(RPC_WALLET_KEYPOOL_RAN_OUT, util::ErrorString(op_dest).original);
     }
-    return EncodeDestination(*op_dest);
+    return EncodeAddress(*op_dest);
 },
     };
 }
@@ -136,17 +136,17 @@ RPCMethod setlabel()
 
     LOCK(pwallet->cs_wallet);
 
-    CTxDestination dest = DecodeDestination(request.params[0].get_str());
-    if (!IsValidDestination(dest)) {
+    const std::optional<Address> dest = DecodeAddress(request.params[0].get_str());
+    if (!dest) {
         throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid Bitcoin address");
     }
 
     const std::string label{LabelFromValue(request.params[1])};
 
-    if (pwallet->IsMine(dest)) {
-        pwallet->SetAddressBook(dest, label, AddressPurpose::RECEIVE);
+    if (pwallet->IsMine(*dest)) {
+        pwallet->SetAddressBook(*dest, label, AddressPurpose::RECEIVE);
     } else {
-        pwallet->SetAddressBook(dest, label, AddressPurpose::SEND);
+        pwallet->SetAddressBook(*dest, label, AddressPurpose::SEND);
     }
 
     return UniValue::VNULL;
@@ -192,13 +192,13 @@ RPCMethod listaddressgroupings()
     LOCK(pwallet->cs_wallet);
 
     UniValue jsonGroupings(UniValue::VARR);
-    std::map<CTxDestination, CAmount> balances = GetAddressBalances(*pwallet);
-    for (const std::set<CTxDestination>& grouping : GetAddressGroupings(*pwallet)) {
+    std::map<Address, CAmount> balances = GetAddressBalances(*pwallet);
+    for (const std::set<Address>& grouping : GetAddressGroupings(*pwallet)) {
         UniValue jsonGrouping(UniValue::VARR);
-        for (const CTxDestination& address : grouping)
+        for (const Address& address : grouping)
         {
             UniValue addressInfo(UniValue::VARR);
-            addressInfo.push_back(EncodeDestination(address));
+            addressInfo.push_back(EncodeAddress(address));
             addressInfo.push_back(ValueFromAmount(balances[address]));
             {
                 const auto* address_book_entry = pwallet->FindAddressBookEntry(address);
@@ -271,15 +271,14 @@ public:
         obj.pushKV("script", GetTxnOutputType(which_type));
         obj.pushKV("hex", HexStr(subscript));
 
-        CTxDestination embedded;
-        if (ExtractDestination(subscript, embedded)) {
+        if (const auto embedded = Destination::FromScript(subscript).GetAddress()) {
             // Only when the script corresponds to an address.
             UniValue subobj(UniValue::VOBJ);
-            UniValue detail = DescribeAddress(embedded);
+            UniValue detail = DescribeAddress(*embedded);
             subobj.pushKVs(std::move(detail));
-            UniValue wallet_detail = std::visit(*this, embedded);
+            UniValue wallet_detail = embedded->Visit(*this);
             subobj.pushKVs(std::move(wallet_detail));
-            subobj.pushKV("address", EncodeDestination(embedded));
+            subobj.pushKV("address", EncodeAddress(*embedded));
             subobj.pushKV("scriptPubKey", HexStr(subscript));
             // Always report the pubkey at the top level, so that `getnewaddress()['pubkey']` always works.
             if (subobj.exists("pubkey")) obj.pushKV("pubkey", subobj["pubkey"]);
@@ -297,9 +296,6 @@ public:
     }
 
     explicit DescribeWalletAddressVisitor(const SigningProvider* _provider) : provider(_provider) {}
-
-    UniValue operator()(const CNoDestination& dest) const { return UniValue(UniValue::VOBJ); }
-    UniValue operator()(const PubKeyDestination& dest) const { return UniValue(UniValue::VOBJ); }
 
     UniValue operator()(const PKHash& pkhash) const
     {
@@ -353,15 +349,15 @@ public:
     UniValue operator()(const WitnessUnknown& id) const { return UniValue(UniValue::VOBJ); }
 };
 
-static UniValue DescribeWalletAddress(const CWallet& wallet, const CTxDestination& dest)
+static UniValue DescribeWalletAddress(const CWallet& wallet, const Address& dest)
 {
     UniValue ret(UniValue::VOBJ);
     UniValue detail = DescribeAddress(dest);
-    CScript script = GetScriptForDestination(dest);
+    CScript script = dest.GetScript();
     std::unique_ptr<SigningProvider> provider = nullptr;
     provider = wallet.GetSolvingProvider(script);
     ret.pushKVs(std::move(detail));
-    ret.pushKVs(std::visit(DescribeWalletAddressVisitor(provider.get()), dest));
+    ret.pushKVs(dest.Visit(DescribeWalletAddressVisitor(provider.get())));
     return ret;
 }
 
@@ -475,19 +471,20 @@ RPCMethod getaddressinfo()
     LOCK(pwallet->cs_wallet);
 
     std::string error_msg;
-    CTxDestination dest = DecodeDestination(request.params[0].get_str(), error_msg);
+    const std::optional<Address> op_dest = DecodeAddress(request.params[0].get_str(), error_msg);
 
     // Make sure the destination is valid
-    if (!IsValidDestination(dest)) {
-        // Set generic error message in case 'DecodeDestination' didn't set it
+    if (!op_dest) {
+        // Set generic error message in case 'DecodeAddress' didn't set it
         if (error_msg.empty()) error_msg = "Invalid address";
 
         throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, error_msg);
     }
+    const Address& dest = *op_dest;
 
     UniValue ret(UniValue::VOBJ);
 
-    std::string currentAddress = EncodeDestination(dest);
+    std::string currentAddress = EncodeAddress(dest);
     ret.pushKV("address", currentAddress);
 
     CScript scriptPubKey = GetScriptForDestination(dest);
@@ -594,10 +591,10 @@ RPCMethod getaddressesbylabel()
     // Find all addresses that have the given label
     UniValue ret(UniValue::VOBJ);
     std::set<std::string> addresses;
-    pwallet->ForEachAddrBookEntry([&](const CTxDestination& _dest, const std::string& _label, bool _is_change, const std::optional<AddressPurpose>& _purpose) {
+    pwallet->ForEachAddrBookEntry([&](const Address& _dest, const std::string& _label, bool _is_change, const std::optional<AddressPurpose>& _purpose) {
         if (_is_change) return;
         if (_label == label) {
-            std::string address = EncodeDestination(_dest);
+            std::string address = EncodeAddress(_dest);
             // CWallet::m_address_book is not expected to contain duplicate
             // address strings, but build a separate set as a precaution just in
             // case it does.
@@ -702,14 +699,14 @@ RPCMethod walletdisplayaddress()
 
             LOCK(pwallet->cs_wallet);
 
-            CTxDestination dest = DecodeDestination(request.params[0].get_str());
+            const std::optional<Address> dest = DecodeAddress(request.params[0].get_str());
 
             // Make sure the destination is valid
-            if (!IsValidDestination(dest)) {
+            if (!dest) {
                 throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid address");
             }
 
-            util::Result<void> res = pwallet->DisplayAddress(dest);
+            util::Result<void> res = pwallet->DisplayAddress(*dest);
             if (!res) throw JSONRPCError(RPC_MISC_ERROR, util::ErrorString(res).original);
 
             UniValue result(UniValue::VOBJ);

@@ -182,13 +182,13 @@ std::map<COutPoint, Coin> ConsumeCoins(FuzzedDataProvider& fuzzed_data_provider)
     return coins;
 }
 
-CTxDestination ConsumeTxDestination(FuzzedDataProvider& fuzzed_data_provider) noexcept
+Destination ConsumeTxDestination(FuzzedDataProvider& fuzzed_data_provider) noexcept
 {
-    CTxDestination tx_destination;
+    std::optional<Destination> tx_destination;
     const size_t call_size{CallOneOf(
         fuzzed_data_provider,
         [&] {
-            tx_destination = CNoDestination{};
+            tx_destination = RawScript{ConsumeScript(fuzzed_data_provider)};
         },
         [&] {
             bool compressed = fuzzed_data_provider.ConsumeBool();
@@ -224,8 +224,8 @@ CTxDestination ConsumeTxDestination(FuzzedDataProvider& fuzzed_data_provider) no
             }
             tx_destination = WitnessUnknown{fuzzed_data_provider.ConsumeIntegralInRange<unsigned int>(2, 16), program};
         })};
-    Assert(call_size == std::variant_size_v<CTxDestination>);
-    return tx_destination;
+    Assert(call_size == std::variant_size_v<Address::Kind> + std::variant_size_v<Destination::Kind> - 1);
+    return *tx_destination;
 }
 
 CKey ConsumePrivateKey(FuzzedDataProvider& fuzzed_data_provider, std::optional<bool> compressed) noexcept

@@ -260,14 +260,13 @@ Result CreateRateBumpTransaction(CWallet& wallet, const Txid& txid, const CCoinC
     const auto& txouts = outputs.empty() ? tx->vout : outputs;
     for (size_t i = 0; i < txouts.size(); ++i) {
         const CTxOut& output = txouts.at(i);
-        CTxDestination dest;
-        ExtractDestination(output.scriptPubKey, dest);
+        const Destination dest = Destination::FromScript(output.scriptPubKey);
         if (original_change_index.has_value() ?  original_change_index.value() == i : OutputIsChange(wallet, output)) {
-            if (!IsValidDestination(dest)) {
+            new_coin_control.destChange = dest.GetAddress();
+            if (!new_coin_control.destChange) {
                 errors.emplace_back(Untranslated("Unable to create transaction. Change output does not have an address"));
                 return Result::INVALID_PARAMETER;
             }
-            new_coin_control.destChange = dest;
         } else {
             CRecipient recipient = {dest, output.nValue, false};
             recipients.push_back(recipient);
@@ -278,15 +277,15 @@ Result CreateRateBumpTransaction(CWallet& wallet, const Txid& txid, const CCoinC
     // If no recipients, means that we are sending coins to a change address
     if (recipients.empty()) {
         // Just as a sanity check, ensure that the change address exist
-        if (std::get_if<CNoDestination>(&new_coin_control.destChange)) {
+        if (!new_coin_control.destChange) {
             errors.emplace_back(Untranslated("Unable to create transaction. Transaction must have at least one recipient"));
             return Result::INVALID_PARAMETER;
         }
 
         // Add change as recipient with SFFO flag enabled, so fees are deduced from it.
         // If the output differs from the original tx output (because the user customized it) a new change output will be created.
-        recipients.emplace_back(CRecipient{new_coin_control.destChange, new_outputs_value, /*fSubtractFeeFromAmount=*/true});
-        new_coin_control.destChange = CNoDestination();
+        recipients.emplace_back(CRecipient{*new_coin_control.destChange, new_outputs_value, /*fSubtractFeeFromAmount=*/true});
+        new_coin_control.destChange.reset();
     }
 
     if (coin_control.m_feerate) {

@@ -73,10 +73,8 @@ WalletTx MakeWalletTx(CWallet& wallet, const CWalletTx& wtx)
     for (const auto& txout : result.tx->vout) {
         result.txout_is_mine.emplace_back(wallet.IsMine(txout));
         result.txout_is_change.push_back(OutputIsChange(wallet, txout));
-        result.txout_address.emplace_back();
-        result.txout_address_is_mine.emplace_back(ExtractDestination(txout.scriptPubKey, result.txout_address.back()) ?
-                                                      wallet.IsMine(result.txout_address.back()) :
-                                                      false);
+        const Destination& dest = result.txout_address.emplace_back(Destination::FromScript(txout.scriptPubKey));
+        result.txout_address_is_mine.emplace_back(dest.GetAddress() && wallet.IsMine(dest));
     }
     result.credit = CachedTxGetCredit(wallet, wtx, /*avoid_reuse=*/true);
     result.debit = CachedTxGetDebit(wallet, wtx, /*avoid_reuse=*/true);
@@ -160,7 +158,7 @@ public:
     void abortRescan() override { m_wallet->Scanner().Abort(); }
     bool backupWallet(const std::string& filename) override { return m_wallet->BackupWallet(filename); }
     std::string getWalletName() override { return m_wallet->GetName(); }
-    util::Result<CTxDestination> getNewDestination(const OutputType type, const std::string& label) override
+    util::Result<Address> getNewDestination(const OutputType type, const std::string& label) override
     {
         LOCK(m_wallet->cs_wallet);
         return m_wallet->GetNewDestination(type, label);
@@ -182,20 +180,20 @@ public:
     {
         return m_wallet->SignMessage(message, pkhash, str_sig);
     }
-    bool isSpendable(const CTxDestination& dest) override
+    bool isSpendable(const Address& dest) override
     {
         LOCK(m_wallet->cs_wallet);
         return m_wallet->IsMine(dest);
     }
-    bool setAddressBook(const CTxDestination& dest, const std::string& name, const std::optional<AddressPurpose>& purpose) override
+    bool setAddressBook(const Address& dest, const std::string& name, const std::optional<AddressPurpose>& purpose) override
     {
         return m_wallet->SetAddressBook(dest, name, purpose);
     }
-    bool delAddressBook(const CTxDestination& dest) override
+    bool delAddressBook(const Address& dest) override
     {
         return m_wallet->DelAddressBook(dest);
     }
-    bool getAddress(const CTxDestination& dest,
+    bool getAddress(const Address& dest,
         std::string* name,
         AddressPurpose* purpose) override
     {
@@ -215,7 +213,7 @@ public:
     {
         LOCK(m_wallet->cs_wallet);
         std::vector<WalletAddress> result;
-        m_wallet->ForEachAddrBookEntry([&](const CTxDestination& dest, const std::string& label, bool is_change, const std::optional<AddressPurpose>& purpose) EXCLUSIVE_LOCKS_REQUIRED(m_wallet->cs_wallet) {
+        m_wallet->ForEachAddrBookEntry([&](const Address& dest, const std::string& label, bool is_change, const std::optional<AddressPurpose>& purpose) EXCLUSIVE_LOCKS_REQUIRED(m_wallet->cs_wallet) {
             if (is_change) return;
             bool is_mine = m_wallet->IsMine(dest);
             // In very old wallets, address purpose may not be recorded so we derive it from IsMine
@@ -227,7 +225,7 @@ public:
         LOCK(m_wallet->cs_wallet);
         return m_wallet->GetAddressReceiveRequests();
     }
-    bool setAddressReceiveRequest(const CTxDestination& dest, const std::string& id, const std::string& value) override {
+    bool setAddressReceiveRequest(const Address& dest, const std::string& id, const std::string& value) override {
         // Note: The setAddressReceiveRequest interface used by the GUI to store
         // receive requests is a little awkward and could be improved in the
         // future:
@@ -245,7 +243,7 @@ public:
         return value.empty() ? m_wallet->EraseAddressReceiveRequest(batch, dest, id)
                              : m_wallet->SetAddressReceiveRequest(batch, dest, id, value);
     }
-    util::Result<void> displayAddress(const CTxDestination& dest) override
+    util::Result<void> displayAddress(const Address& dest) override
     {
         LOCK(m_wallet->cs_wallet);
         return m_wallet->DisplayAddress(dest);
@@ -528,7 +526,7 @@ public:
     std::unique_ptr<Handler> handleAddressBookChanged(AddressBookChangedFn fn) override
     {
         return MakeSignalHandler(m_wallet->NotifyAddressBookChanged.connect(
-            [fn](const CTxDestination& address, const std::string& label, bool is_mine,
+            [fn](const Address& address, const std::string& label, bool is_mine,
                  AddressPurpose purpose, ChangeType status) { fn(address, label, is_mine, purpose, status); }));
     }
     std::unique_ptr<Handler> handleTransactionChanged(TransactionChangedFn fn) override

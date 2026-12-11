@@ -236,7 +236,8 @@ UniValue ConsumeBasicRPCArgument(FuzzedDataProvider& fuzzed_data_provider, bool&
         },
         [&] {
             // tx destination argument
-            r = UniValue{EncodeDestination(ConsumeTxDestination(fuzzed_data_provider))};
+            const std::optional<Address> address{ConsumeTxDestination(fuzzed_data_provider).GetAddress()};
+            r = UniValue{address ? EncodeAddress(*address) : ""};
         },
         [&] {
             // uint160 argument

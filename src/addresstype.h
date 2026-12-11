@@ -19,21 +19,6 @@
 #include <variant>
 #include <vector>
 
-class CNoDestination
-{
-private:
-    CScript m_script;
-
-public:
-    CNoDestination() = default;
-    explicit CNoDestination(const CScript& script) : m_script(script) {}
-
-    const CScript& GetScript() const LIFETIMEBOUND { return m_script; }
-
-    friend bool operator==(const CNoDestination& a, const CNoDestination& b) { return a.GetScript() == b.GetScript(); }
-    friend bool operator<(const CNoDestination& a, const CNoDestination& b) { return a.GetScript() < b.GetScript(); }
-};
-
 /** A scriptPubKey that has neither an address nor a single public key: null data, bare multisig, nonstandard. */
 class RawScript
 {
@@ -108,7 +93,7 @@ struct WitnessV1Taproot : public XOnlyPubKey
     explicit WitnessV1Taproot(const XOnlyPubKey& xpk) : XOnlyPubKey(xpk) {}
 };
 
-//! CTxDestination subtype to encode any future Witness version
+//! Address subtype to encode any future Witness version
 struct WitnessUnknown
 {
 private:
@@ -143,43 +128,6 @@ struct PayToAnchor : public WitnessUnknown
         Assume(CScript::IsPayToAnchor(1, ANCHOR_BYTES));
     };
 };
-
-/**
- * A txout script categorized into standard templates.
- *  * CNoDestination: Optionally a script, no corresponding address.
- *  * PubKeyDestination: TxoutType::PUBKEY (P2PK), no corresponding address
- *  * PKHash: TxoutType::PUBKEYHASH destination (P2PKH address)
- *  * ScriptHash: TxoutType::SCRIPTHASH destination (P2SH address)
- *  * WitnessV0ScriptHash: TxoutType::WITNESS_V0_SCRIPTHASH destination (P2WSH address)
- *  * WitnessV0KeyHash: TxoutType::WITNESS_V0_KEYHASH destination (P2WPKH address)
- *  * WitnessV1Taproot: TxoutType::WITNESS_V1_TAPROOT destination (P2TR address)
- *  * PayToAnchor: TxoutType::ANCHOR destination (P2A address)
- *  * WitnessUnknown: TxoutType::WITNESS_UNKNOWN destination (P2W??? address)
- *  A CTxDestination is the internal data type encoded in a bitcoin address
- */
-using CTxDestination = std::variant<CNoDestination, PubKeyDestination, PKHash, ScriptHash, WitnessV0ScriptHash, WitnessV0KeyHash, WitnessV1Taproot, PayToAnchor, WitnessUnknown>;
-
-/** Check whether a CTxDestination corresponds to one with an address. */
-bool IsValidDestination(const CTxDestination& dest);
-
-/**
- * Parse a scriptPubKey for the destination.
- *
- * For standard scripts that have addresses (and P2PK as an exception), a corresponding CTxDestination
- * is assigned to addressRet.
- * For all other scripts. addressRet is assigned as a CNoDestination containing the scriptPubKey.
- *
- * Returns true for standard destinations with addresses - P2PKH, P2SH, P2WPKH, P2WSH, P2TR and P2W??? scripts.
- * Returns false for non-standard destinations and those without addresses - P2PK, bare multisig, null data, and nonstandard scripts.
- */
-bool ExtractDestination(const CScript& scriptPubKey, CTxDestination& addressRet);
-
-/**
- * Generate a Bitcoin scriptPubKey for the given CTxDestination. Returns a P2PKH
- * script for a CKeyID destination, a P2SH script for a CScriptID, and an empty
- * script for CNoDestination.
- */
-CScript GetScriptForDestination(const CTxDestination& dest);
 
 /**
  * A scriptPubKey that has a bitcoin address.
@@ -245,5 +193,8 @@ public:
     friend bool operator==(const Destination& a, const Destination& b) { return a.m_kind == b.m_kind; }
     friend bool operator<(const Destination& a, const Destination& b) { return a.m_kind < b.m_kind; }
 };
+
+/** Generate the scriptPubKey for the given address. Equivalent to address.GetScript(). */
+CScript GetScriptForDestination(const Address& address);
 
 #endif // BITCOIN_ADDRESSTYPE_H

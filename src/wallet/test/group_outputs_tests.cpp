@@ -18,7 +18,7 @@ static int nextLockTime = 0;
 
 static void addCoin(CoinsResult& coins,
                      CWallet& wallet,
-                     const CTxDestination& dest,
+                     const Address& dest,
                      const CAmount& nValue,
                      bool is_from_me,
                      CFeeRate fee_rate = CFeeRate(0),
@@ -110,7 +110,7 @@ BOOST_AUTO_TEST_CASE(outputs_grouping_tests)
     // #################################################################################
 
     unsigned long GROUP_SIZE = 10;
-    const CTxDestination dest = *Assert(wallet->GetNewDestination(OutputType::BECH32, ""));
+    const Address dest = *Assert(wallet->GetNewDestination(OutputType::BECH32, ""));
     for (unsigned long i = 0; i < GROUP_SIZE; i++) {
         addCoin(group_verifier.coins_pool, *wallet, dest, 10 * COIN, /*is_from_me=*/true);
     }
@@ -126,7 +126,7 @@ BOOST_AUTO_TEST_CASE(outputs_grouping_tests)
     //    group for avoid partial spends and 10 different output groups for partial spends
     // ####################################################################################
 
-    const CTxDestination dest2 = *Assert(wallet->GetNewDestination(OutputType::BECH32, ""));
+    const Address dest2 = *Assert(wallet->GetNewDestination(OutputType::BECH32, ""));
     for (unsigned long i = 0; i < GROUP_SIZE; i++) {
         addCoin(group_verifier.coins_pool, *wallet, dest2, 5 * COIN, /*is_from_me=*/true);
     }
@@ -141,7 +141,7 @@ BOOST_AUTO_TEST_CASE(outputs_grouping_tests)
     // 4) Now add a negative output --> which will be skipped if "positive_only" is set
     // ################################################################################
 
-    const CTxDestination dest3 = *Assert(wallet->GetNewDestination(OutputType::BECH32, ""));
+    const Address dest3 = *Assert(wallet->GetNewDestination(OutputType::BECH32, ""));
     addCoin(group_verifier.coins_pool, *wallet, dest3, 1, true, CFeeRate(100));
     BOOST_CHECK(group_verifier.coins_pool.coins[OutputType::BECH32].back().GetEffectiveValue() <= 0);
 
@@ -165,7 +165,7 @@ BOOST_AUTO_TEST_CASE(outputs_grouping_tests)
     //    "not mine" UTXOs) --> it must not be added to any group
     // ##############################################################################
 
-    const CTxDestination dest4 = *Assert(wallet->GetNewDestination(OutputType::BECH32, ""));
+    const Address dest4 = *Assert(wallet->GetNewDestination(OutputType::BECH32, ""));
     addCoin(group_verifier.coins_pool, *wallet, dest4, 6 * COIN,
             /*is_from_me=*/false, CFeeRate(0), /*depth=*/5);
 
@@ -182,7 +182,7 @@ BOOST_AUTO_TEST_CASE(outputs_grouping_tests)
     //    "mine" UTXOs) --> it must not be added to any group
     // ##############################################################################
 
-    const CTxDestination dest5 = *Assert(wallet->GetNewDestination(OutputType::BECH32, ""));
+    const Address dest5 = *Assert(wallet->GetNewDestination(OutputType::BECH32, ""));
     addCoin(group_verifier.coins_pool, *wallet, dest5, 6 * COIN,
             /*is_from_me=*/true, CFeeRate(0), /*depth=*/0);
 
@@ -202,7 +202,7 @@ BOOST_AUTO_TEST_CASE(outputs_grouping_tests)
     // 7) Surpass the OUTPUT_GROUP_MAX_ENTRIES and verify that a second partial group gets created
     // ###########################################################################################
 
-    const CTxDestination dest7 = *Assert(wallet->GetNewDestination(OutputType::BECH32, ""));
+    const Address dest7 = *Assert(wallet->GetNewDestination(OutputType::BECH32, ""));
     uint16_t NUM_SINGLE_ENTRIES = 101;
     for (unsigned long i = 0; i < NUM_SINGLE_ENTRIES; i++) { // OUTPUT_GROUP_MAX_ENTRIES{100}
         addCoin(group_verifier.coins_pool, *wallet, dest7, 9 * COIN, /*is_from_me=*/true);

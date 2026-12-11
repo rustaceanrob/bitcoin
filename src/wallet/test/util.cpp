@@ -119,10 +119,10 @@ void TestUnloadWallet(std::shared_ptr<CWallet>&& wallet)
 std::string getnewaddress(CWallet& w)
 {
     constexpr auto output_type = OutputType::BECH32;
-    return EncodeDestination(getNewDestination(w, output_type));
+    return EncodeAddress(getNewDestination(w, output_type));
 }
 
-CTxDestination getNewDestination(CWallet& w, OutputType output_type)
+Address getNewDestination(CWallet& w, OutputType output_type)
 {
     return *Assert(w.GetNewDestination(output_type, ""));
 }

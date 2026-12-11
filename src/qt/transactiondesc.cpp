@@ -105,10 +105,10 @@ QString TransactionDesc::toHTML(interfaces::Node& node, interfaces::Wallet& wall
         if (nNet > 0)
         {
             // Credit
-            CTxDestination address = DecodeDestination(rec->address);
-            if (IsValidDestination(address)) {
+            const std::optional<Address> address = DecodeAddress(rec->address);
+            if (address) {
                 std::string name;
-                if (wallet.getAddress(address, &name, /*purpose=*/nullptr))
+                if (wallet.getAddress(*address, &name, /*purpose=*/nullptr))
                 {
                     strHTML += "<b>" + tr("From") + ":</b> " + tr("unknown") + "<br>";
                     strHTML += "<b>" + tr("To") + ":</b> ";
@@ -131,10 +131,10 @@ QString TransactionDesc::toHTML(interfaces::Node& node, interfaces::Wallet& wall
         // Online transaction
         std::string strAddress = *wtx.comment_to;
         strHTML += "<b>" + tr("To") + ":</b> ";
-        CTxDestination dest = DecodeDestination(strAddress);
+        const std::optional<Address> dest = DecodeAddress(strAddress);
         std::string name;
-        if (wallet.getAddress(
-                dest, &name, /*purpose=*/nullptr) && !name.empty())
+        if (dest && wallet.getAddress(
+                *dest, &name, /*purpose=*/nullptr) && !name.empty())
             strHTML += GUIUtil::HtmlEscape(name) + " ";
         strHTML += GUIUtil::HtmlEscape(strAddress) + "<br>";
     }
@@ -183,15 +183,14 @@ QString TransactionDesc::toHTML(interfaces::Node& node, interfaces::Wallet& wall
 
                 if (!wtx.comment_to) {
                     // Offline transaction
-                    CTxDestination address;
-                    if (ExtractDestination(txout.scriptPubKey, address))
+                    if (const std::optional<Address> address = Destination::FromScript(txout.scriptPubKey).GetAddress())
                     {
                         strHTML += "<b>" + tr("To") + ":</b> ";
                         std::string name;
                         if (wallet.getAddress(
-                                address, &name, /*purpose=*/nullptr) && !name.empty())
+                                *address, &name, /*purpose=*/nullptr) && !name.empty())
                             strHTML += GUIUtil::HtmlEscape(name) + " ";
-                        strHTML += GUIUtil::HtmlEscape(EncodeDestination(address));
+                        strHTML += GUIUtil::HtmlEscape(EncodeAddress(*address));
                         if(toSelf)
                             strHTML += " (" + tr("own address") + ")";
                         strHTML += "<br>";
@@ -291,13 +290,12 @@ QString TransactionDesc::toHTML(interfaces::Node& node, interfaces::Wallet& wall
                 {
                     strHTML += "<li>";
                     const CTxOut& vout = prev->out;
-                    CTxDestination address;
-                    if (ExtractDestination(vout.scriptPubKey, address))
+                    if (const std::optional<Address> address = Destination::FromScript(vout.scriptPubKey).GetAddress())
                     {
                         std::string name;
-                        if (wallet.getAddress(address, &name, /*purpose=*/nullptr) && !name.empty())
+                        if (wallet.getAddress(*address, &name, /*purpose=*/nullptr) && !name.empty())
                             strHTML += GUIUtil::HtmlEscape(name) + " ";
-                        strHTML += QString::fromStdString(EncodeDestination(address));
+                        strHTML += QString::fromStdString(EncodeAddress(*address));
                     }
                     strHTML = strHTML + " " + tr("Amount") + "=" + BitcoinUnits::formatHtmlWithUnit(unit, vout.nValue);
                     strHTML = strHTML + " IsMine=" + (wallet.txoutIsMine(vout) ? tr("true") : tr("false")) + "</li>";

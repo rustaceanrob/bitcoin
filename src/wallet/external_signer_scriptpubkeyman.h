@@ -28,7 +28,7 @@ public:
   * Display address on the device and verify that the returned value matches.
   * @returns nothing or an error message
   */
- util::Result<void> DisplayAddress(const CTxDestination& dest, const ExternalSigner& signer) const;
+ util::Result<void> DisplayAddress(const Address& dest, const ExternalSigner& signer) const;
 
   std::optional<common::PSBTError> FillPSBT(PartiallySignedTransaction& psbt, const PrecomputedTransactionData& txdata, const common::PSBTFillOptions& options, int* n_signed = nullptr) const override;
 };

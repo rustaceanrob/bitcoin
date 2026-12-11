@@ -46,12 +46,12 @@ RPCMethod signmessage()
             std::string strAddress = request.params[0].get_str();
             std::string strMessage = request.params[1].get_str();
 
-            CTxDestination dest = DecodeDestination(strAddress);
-            if (!IsValidDestination(dest)) {
+            const std::optional<Address> dest = DecodeAddress(strAddress);
+            if (!dest) {
                 throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid address");
             }
 
-            const PKHash* pkhash = std::get_if<PKHash>(&dest);
+            const PKHash* pkhash = dest->GetIf<PKHash>();
             if (!pkhash) {
                 throw JSONRPCError(RPC_TYPE_ERROR, "Address does not refer to key");
             }
