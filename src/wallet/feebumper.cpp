@@ -263,6 +263,10 @@ Result CreateRateBumpTransaction(CWallet& wallet, const Txid& txid, const CCoinC
         CTxDestination dest;
         ExtractDestination(output.scriptPubKey, dest);
         if (original_change_index.has_value() ?  original_change_index.value() == i : OutputIsChange(wallet, output)) {
+            if (!IsValidDestination(dest)) {
+                errors.emplace_back(Untranslated("Unable to create transaction. Change output does not have an address"));
+                return Result::INVALID_PARAMETER;
+            }
             new_coin_control.destChange = dest;
         } else {
             CRecipient recipient = {dest, output.nValue, false};
