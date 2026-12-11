@@ -1445,7 +1445,11 @@ RPCMethod sendall()
                     recipient_key_value_pairs.push_back(std::move(rkvp));
                     // Store the decoded destination, so it matches the outputs below
                     // also when the address was given in another case (e.g. uppercase bech32)
-                    addresses_without_amount.insert(DecodeDestination(recipient.get_str()));
+                    const CTxDestination dest{DecodeDestination(recipient.get_str())};
+                    if (!IsValidDestination(dest)) {
+                        throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, std::string("Invalid Bitcoin address: ") + recipient.get_str());
+                    }
+                    addresses_without_amount.insert(dest);
                 } else {
                     recipient_key_value_pairs.push_back(recipient);
                 }
