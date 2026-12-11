@@ -172,13 +172,7 @@ void CachedTxGetAmounts(const CWallet& wallet, const CWalletTx& wtx,
 
         // In either case, we need to get the destination address
         CTxDestination address;
-
-        if (!ExtractDestination(txout.scriptPubKey, address) && !txout.scriptPubKey.IsUnspendable())
-        {
-            wallet.WalletLogPrintf("CWalletTx::GetAmounts: Unknown transaction type found, txid %s",
-                                    wtx.GetHash().ToString());
-            address = CNoDestination();
-        }
+        ExtractDestination(txout.scriptPubKey, address);
 
         COutputEntry output = {address, txout.nValue, (int)i};
 
