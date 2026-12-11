@@ -124,6 +124,24 @@ std::ostream& operator<<(std::ostream& os, const CTxDestination& dest)
     return os;
 }
 
+std::ostream& operator<<(std::ostream& os, const RawScript& dest)
+{
+    return os << strprintf("RawScript(script=%s)", dest.GetScript());
+}
+
+std::ostream& operator<<(std::ostream& os, const Address& dest)
+{
+    dest.Visit([&os](const auto& alt) { os << alt; });
+    return os;
+}
+
+std::ostream& operator<<(std::ostream& os, const Destination& dest)
+{
+    if (const auto address = dest.GetAddress()) return os << *address;
+    if (const auto pubkey = dest.GetPubKey()) return os << PubKeyDestination{*pubkey};
+    return os << RawScript{dest.GetScript()};
+}
+
 std::ostream& operator<<(std::ostream& os, const CPubKey& pk)
 {
     return os << strprintf("CPubKey(pubkey=%s)", HexStr(pk));

@@ -45,6 +45,54 @@ WitnessV0ScriptHash::WitnessV0ScriptHash(const CScript& in)
     CSHA256().Write(in.data(), in.size()).Finalize(begin());
 }
 
+Destination Destination::FromScript(const CScript& script)
+{
+    std::vector<valtype> vSolutions;
+    TxoutType whichType = Solver(script, vSolutions);
+
+    switch (whichType) {
+    case TxoutType::PUBKEY: {
+        CPubKey pubKey(vSolutions[0]);
+        if (!pubKey.IsValid()) {
+            return RawScript(script);
+        }
+        return PubKeyDestination(pubKey);
+    }
+    case TxoutType::PUBKEYHASH: {
+        return PKHash(uint160(vSolutions[0]));
+    }
+    case TxoutType::SCRIPTHASH: {
+        return ScriptHash(uint160(vSolutions[0]));
+    }
+    case TxoutType::WITNESS_V0_KEYHASH: {
+        WitnessV0KeyHash hash;
+        std::copy(vSolutions[0].begin(), vSolutions[0].end(), hash.begin());
+        return hash;
+    }
+    case TxoutType::WITNESS_V0_SCRIPTHASH: {
+        WitnessV0ScriptHash hash;
+        std::copy(vSolutions[0].begin(), vSolutions[0].end(), hash.begin());
+        return hash;
+    }
+    case TxoutType::WITNESS_V1_TAPROOT: {
+        WitnessV1Taproot tap;
+        std::copy(vSolutions[0].begin(), vSolutions[0].end(), tap.begin());
+        return tap;
+    }
+    case TxoutType::ANCHOR: {
+        return PayToAnchor();
+    }
+    case TxoutType::WITNESS_UNKNOWN: {
+        return WitnessUnknown{vSolutions[0][0], vSolutions[1]};
+    }
+    case TxoutType::MULTISIG:
+    case TxoutType::NULL_DATA:
+    case TxoutType::NONSTANDARD:
+        return RawScript(script);
+    } // no default case, so the compiler can warn about missing cases
+    AssertUnreachable();
+}
+
 bool ExtractDestination(const CScript& scriptPubKey, CTxDestination& addressRet)
 {
     std::vector<valtype> vSolutions;
@@ -112,6 +160,16 @@ public:
         return dest.GetScript();
     }
 
+    CScript operator()(const Address& dest) const
+    {
+        return dest.GetScript();
+    }
+
+    CScript operator()(const RawScript& dest) const
+    {
+        return dest.GetScript();
+    }
+
     CScript operator()(const PubKeyDestination& dest) const
     {
         return CScript() << ToByteVector(dest.GetPubKey()) << OP_CHECKSIG;
@@ -166,6 +224,29 @@ CScript GetScriptForDestination(const CTxDestination& dest)
 {
     return std::visit(CScriptVisitor(), dest);
 }
+
+CScript Address::GetScript() const
+{
+    return Visit(CScriptVisitor());
+}
+
+std::optional<Address> Destination::GetAddress() const
+{
+    if (const auto* address = std::get_if<Address>(&m_kind)) return *address;
+    return std::nullopt;
+}
+
+std::optional<CPubKey> Destination::GetPubKey() const
+{
+    if (const auto* pubkey = std::get_if<PubKeyDestination>(&m_kind)) return pubkey->GetPubKey();
+    return std::nullopt;
+}
+
+CScript Destination::GetScript() const
+{
+    return std::visit(CScriptVisitor(), m_kind);
+}
+
 
 bool IsValidDestination(const CTxDestination& dest) {
     return std::visit(ValidDestinationVisitor(), dest);

@@ -11,9 +11,11 @@
 #include <key.h>
 #include <pubkey.h>
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 CKey DecodeSecret(std::string_view str);
 std::string EncodeSecret(const CKey& key);
@@ -31,6 +33,9 @@ std::pair<CExtKey, CExtPubKey> DecodeExtKeyOrPubKey(std::string_view str);
 std::string EncodeDestination(const CTxDestination& dest);
 CTxDestination DecodeDestination(const std::string& str);
 CTxDestination DecodeDestination(const std::string& str, std::string& error_msg, std::vector<int>* error_locations = nullptr);
+std::string EncodeAddress(const Address& address);
+std::optional<Address> DecodeAddress(const std::string& str);
+std::optional<Address> DecodeAddress(const std::string& str, std::string& error_msg, std::vector<int>* error_locations = nullptr);
 bool IsValidDestinationString(const std::string& str);
 bool IsValidDestinationString(const std::string& str, const CChainParams& params);
 

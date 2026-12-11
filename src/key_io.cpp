@@ -83,7 +83,7 @@ public:
     std::string operator()(const PubKeyDestination& pk) const { return {}; }
 };
 
-CTxDestination DecodeDestination(const std::string& str, const CChainParams& params, std::string& error_str, std::vector<int>* error_locations)
+std::optional<Address> DecodeAddress(const std::string& str, const CChainParams& params, std::string& error_str, std::vector<int>* error_locations)
 {
     std::vector<unsigned char> data;
     uint160 hash;
@@ -118,7 +118,7 @@ CTxDestination DecodeDestination(const std::string& str, const CChainParams& par
         } else {
             error_str = "Invalid or unsupported Base58-encoded address.";
         }
-        return CNoDestination();
+        return std::nullopt;
     } else if (!is_bech32) {
         // Try Base58 decoding without the checksum, using a much larger max length
         if (!DecodeBase58(str, data, 100)) {
@@ -126,7 +126,7 @@ CTxDestination DecodeDestination(const std::string& str, const CChainParams& par
         } else {
             error_str = "Invalid checksum or length of Base58 address (P2PKH or P2SH)";
         }
-        return CNoDestination();
+        return std::nullopt;
     }
 
     data.clear();
@@ -134,21 +134,21 @@ CTxDestination DecodeDestination(const std::string& str, const CChainParams& par
     if (dec.encoding == bech32::Encoding::BECH32 || dec.encoding == bech32::Encoding::BECH32M) {
         if (dec.data.empty()) {
             error_str = "Empty Bech32 data section";
-            return CNoDestination();
+            return std::nullopt;
         }
         // Bech32 decoding
         if (dec.hrp != params.Bech32HRP()) {
             error_str = strprintf("Invalid or unsupported prefix for Segwit (Bech32) address (expected %s, got %s).", params.Bech32HRP(), dec.hrp);
-            return CNoDestination();
+            return std::nullopt;
         }
         int version = dec.data[0]; // The first 5 bit symbol is the witness version (0-16)
         if (version == 0 && dec.encoding != bech32::Encoding::BECH32) {
             error_str = "Version 0 witness address must use Bech32 checksum";
-            return CNoDestination();
+            return std::nullopt;
         }
         if (version != 0 && dec.encoding != bech32::Encoding::BECH32M) {
             error_str = "Version 1+ witness address must use Bech32m checksum";
-            return CNoDestination();
+            return std::nullopt;
         }
         // The rest of the symbols are converted witness program bytes.
         data.reserve(((dec.data.size() - 1) * 5) / 8);
@@ -173,7 +173,7 @@ CTxDestination DecodeDestination(const std::string& str, const CChainParams& par
                 }
 
                 error_str = strprintf("Invalid Bech32 v0 address program size (%d %s), per BIP141", data.size(), byte_str);
-                return CNoDestination();
+                return std::nullopt;
             }
 
             if (version == 1 && data.size() == WITNESS_V1_TAPROOT_SIZE) {
@@ -189,18 +189,18 @@ CTxDestination DecodeDestination(const std::string& str, const CChainParams& par
 
             if (version > 16) {
                 error_str = "Invalid Bech32 address witness version";
-                return CNoDestination();
+                return std::nullopt;
             }
 
             if (data.size() < 2 || data.size() > BECH32_WITNESS_PROG_MAX_LEN) {
                 error_str = strprintf("Invalid Bech32 address program size (%d %s)", data.size(), byte_str);
-                return CNoDestination();
+                return std::nullopt;
             }
 
             return WitnessUnknown{version, data};
         } else {
             error_str = strprintf("Invalid padding in Bech32 data section");
-            return CNoDestination();
+            return std::nullopt;
         }
     }
 
@@ -208,7 +208,7 @@ CTxDestination DecodeDestination(const std::string& str, const CChainParams& par
     auto res = bech32::LocateErrors(str);
     error_str = res.first;
     if (error_locations) *error_locations = std::move(res.second);
-    return CNoDestination();
+    return std::nullopt;
 }
 } // namespace
 
@@ -313,9 +313,27 @@ std::string EncodeDestination(const CTxDestination& dest)
     return std::visit(DestinationEncoder(Params()), dest);
 }
 
+std::string EncodeAddress(const Address& address)
+{
+    return address.Visit(DestinationEncoder(Params()));
+}
+
+std::optional<Address> DecodeAddress(const std::string& str, std::string& error_msg, std::vector<int>* error_locations)
+{
+    return DecodeAddress(str, Params(), error_msg, error_locations);
+}
+
+std::optional<Address> DecodeAddress(const std::string& str)
+{
+    std::string error_msg;
+    return DecodeAddress(str, error_msg);
+}
+
 CTxDestination DecodeDestination(const std::string& str, std::string& error_msg, std::vector<int>* error_locations)
 {
-    return DecodeDestination(str, Params(), error_msg, error_locations);
+    const std::optional<Address> address{DecodeAddress(str, error_msg, error_locations)};
+    if (!address) return CNoDestination();
+    return address->Visit([](const auto& kind) -> CTxDestination { return kind; });
 }
 
 CTxDestination DecodeDestination(const std::string& str)
@@ -327,7 +345,7 @@ CTxDestination DecodeDestination(const std::string& str)
 bool IsValidDestinationString(const std::string& str, const CChainParams& params)
 {
     std::string error_msg;
-    return IsValidDestination(DecodeDestination(str, params, error_msg, nullptr));
+    return DecodeAddress(str, params, error_msg, nullptr).has_value();
 }
 
 bool IsValidDestinationString(const std::string& str)
