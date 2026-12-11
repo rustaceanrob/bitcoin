@@ -951,7 +951,12 @@ static DBErrors LoadAddressBookRecords(CWallet* pwallet, DatabaseBatch& batch) E
         key >> strAddress;
         std::string label;
         value >> label;
-        pwallet->m_address_book[DecodeDestination(strAddress)].SetLabel(label);
+        const CTxDestination dest{DecodeDestination(strAddress)};
+        if (!IsValidDestination(dest)) {
+            pwallet->WalletLogPrintf("Warning: skipping label for undecodable address '%s'", strAddress);
+            return DBErrors::LOAD_OK;
+        }
+        pwallet->m_address_book[dest].SetLabel(label);
         return DBErrors::LOAD_OK;
     });
     result = std::max(result, name_res.m_result);
@@ -967,7 +972,12 @@ static DBErrors LoadAddressBookRecords(CWallet* pwallet, DatabaseBatch& batch) E
         if (!purpose) {
             pwallet->WalletLogPrintf("Warning: nonstandard purpose string '%s' for address '%s'", purpose_str, strAddress);
         }
-        pwallet->m_address_book[DecodeDestination(strAddress)].purpose = purpose;
+        const CTxDestination dest{DecodeDestination(strAddress)};
+        if (!IsValidDestination(dest)) {
+            pwallet->WalletLogPrintf("Warning: skipping purpose for undecodable address '%s'", strAddress);
+            return DBErrors::LOAD_OK;
+        }
+        pwallet->m_address_book[dest].purpose = purpose;
         return DBErrors::LOAD_OK;
     });
     result = std::max(result, purpose_res.m_result);
@@ -979,7 +989,11 @@ static DBErrors LoadAddressBookRecords(CWallet* pwallet, DatabaseBatch& batch) E
         key >> strAddress;
         key >> strKey;
         value >> strValue;
-        const CTxDestination& dest{DecodeDestination(strAddress)};
+        const CTxDestination dest{DecodeDestination(strAddress)};
+        if (!IsValidDestination(dest)) {
+            pwallet->WalletLogPrintf("Warning: skipping destination data for undecodable address '%s'", strAddress);
+            return DBErrors::LOAD_OK;
+        }
         if (strKey.compare("used") == 0) {
             // Load "used" key indicating if an IsMine address has
             // previously been spent from with avoid_reuse option enabled.
