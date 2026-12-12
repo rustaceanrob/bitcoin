@@ -8,13 +8,38 @@
 #include <attributes.h>
 #include <pubkey.h>
 #include <script/script.h>
+#include <script/solver.h>
 #include <uint256.h>
 #include <util/check.h>
+#include <util/expected.h>
 #include <util/hash_type.h>
 
 #include <algorithm>
+#include <concepts>
+#include <string>
+#include <utility>
 #include <variant>
 #include <vector>
+
+/** A scriptPubKey without an address, tagged with its template, e.g. TypedScript<TxoutType::MULTISIG> for bare multisig. */
+template <TxoutType type>
+class TypedScript
+{
+private:
+    CScript m_script;
+
+public:
+    explicit TypedScript(const CScript& script) : m_script(script) {}
+
+    const CScript& GetScript() const LIFETIMEBOUND { return m_script; }
+
+    friend bool operator==(const TypedScript& a, const TypedScript& b) { return a.GetScript() == b.GetScript(); }
+    friend bool operator<(const TypedScript& a, const TypedScript& b) { return a.GetScript() < b.GetScript(); }
+};
+
+using NonstandardScript = TypedScript<TxoutType::NONSTANDARD>;
+using BareMultisig = TypedScript<TxoutType::MULTISIG>;
+using DataCarrier = TypedScript<TxoutType::NULL_DATA>;
 
 class CNoDestination
 {
@@ -162,5 +187,82 @@ bool ExtractDestination(const CScript& scriptPubKey, CTxDestination& addressRet)
  * script for CNoDestination.
  */
 CScript GetScriptForDestination(const CTxDestination& dest);
+
+struct AddressError {
+    std::string message;
+    std::vector<int> locations{};
+};
+
+/**
+ * A scriptPubKey that has a bitcoin address.
+ *  * PKHash: TxoutType::PUBKEYHASH (P2PKH address)
+ *  * ScriptHash: TxoutType::SCRIPTHASH (P2SH address)
+ *  * WitnessV0ScriptHash: TxoutType::WITNESS_V0_SCRIPTHASH (P2WSH address)
+ *  * WitnessV0KeyHash: TxoutType::WITNESS_V0_KEYHASH (P2WPKH address)
+ *  * WitnessV1Taproot: TxoutType::WITNESS_V1_TAPROOT (P2TR address)
+ *  * PayToAnchor: TxoutType::ANCHOR (P2A address)
+ *  * WitnessUnknown: TxoutType::WITNESS_UNKNOWN (P2W??? address)
+ */
+class StandardScript
+{
+public:
+    using Kind = std::variant<PKHash, ScriptHash, WitnessV0ScriptHash, WitnessV0KeyHash, WitnessV1Taproot, PayToAnchor, WitnessUnknown>;
+
+private:
+    Kind m_kind;
+
+public:
+    template <typename T>
+        requires std::constructible_from<Kind, T&&>
+    StandardScript(T&& kind) : m_kind(std::forward<T>(kind)) {}
+
+    /** Recover the address a scriptPubKey pays to. Fails for P2PK, bare multisig, null data and nonstandard scripts. */
+    static util::Expected<StandardScript, AddressError> FromScript(const CScript& script);
+
+    CScript GetScript() const;
+
+    template <typename T>
+    const T* GetIf() const LIFETIMEBOUND { return std::get_if<T>(&m_kind); }
+
+    template <typename Visitor>
+    decltype(auto) Visit(Visitor&& visitor) const { return std::visit(std::forward<Visitor>(visitor), m_kind); }
+
+    friend bool operator==(const StandardScript& a, const StandardScript& b) { return a.m_kind == b.m_kind; }
+    friend bool operator<(const StandardScript& a, const StandardScript& b) { return a.m_kind < b.m_kind; }
+};
+
+/**
+ * Any scriptPubKey, categorized by what can be recovered from it.
+ *  * StandardScript: has a bitcoin address
+ *  * PubKeyDestination: TxoutType::PUBKEY (P2PK), has a public key but no address
+ *  * DataCarrier: TxoutType::NULL_DATA, an OP_RETURN data output
+ *  * BareMultisig: TxoutType::MULTISIG, a bare multisig output
+ *  * NonstandardScript: TxoutType::NONSTANDARD, everything else
+ */
+class Destination
+{
+public:
+    using Kind = std::variant<StandardScript, PubKeyDestination, DataCarrier, BareMultisig, NonstandardScript>;
+
+private:
+    Kind m_kind;
+
+public:
+    template <typename T>
+        requires std::constructible_from<Kind, T&&>
+    Destination(T&& kind) : m_kind(std::forward<T>(kind)) {}
+
+    /** Categorize a scriptPubKey. Never fails: unrecognized scripts become a NonstandardScript. */
+    static Destination FromScript(const CScript& script);
+
+    template <typename T>
+    const T* GetIf() const LIFETIMEBOUND { return std::get_if<T>(&m_kind); }
+
+    template <typename Visitor>
+    decltype(auto) Visit(Visitor&& visitor) const { return std::visit(std::forward<Visitor>(visitor), m_kind); }
+
+    friend bool operator==(const Destination& a, const Destination& b) { return a.m_kind == b.m_kind; }
+    friend bool operator<(const Destination& a, const Destination& b) { return a.m_kind < b.m_kind; }
+};
 
 #endif // BITCOIN_ADDRESSTYPE_H
