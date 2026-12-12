@@ -10,11 +10,63 @@
 #include <script/script.h>
 #include <uint256.h>
 #include <util/check.h>
+#include <util/expected.h>
 #include <util/hash_type.h>
 
 #include <algorithm>
+#include <concepts>
+#include <optional>
+#include <string>
+#include <utility>
 #include <variant>
 #include <vector>
+
+class CChainParams;
+
+/** A scriptPubKey that matches no standard template (TxoutType::NONSTANDARD). */
+class NonstandardScript
+{
+private:
+    CScript m_script;
+
+public:
+    explicit NonstandardScript(const CScript& script) : m_script(script) {}
+
+    const CScript& GetScript() const LIFETIMEBOUND { return m_script; }
+
+    friend bool operator==(const NonstandardScript& a, const NonstandardScript& b) { return a.GetScript() == b.GetScript(); }
+    friend bool operator<(const NonstandardScript& a, const NonstandardScript& b) { return a.GetScript() < b.GetScript(); }
+};
+
+/** A bare multisig scriptPubKey (TxoutType::MULTISIG). */
+class BareMultisig
+{
+private:
+    CScript m_script;
+
+public:
+    explicit BareMultisig(const CScript& script) : m_script(script) {}
+
+    const CScript& GetScript() const LIFETIMEBOUND { return m_script; }
+
+    friend bool operator==(const BareMultisig& a, const BareMultisig& b) { return a.GetScript() == b.GetScript(); }
+    friend bool operator<(const BareMultisig& a, const BareMultisig& b) { return a.GetScript() < b.GetScript(); }
+};
+
+/** An OP_RETURN scriptPubKey that carries data (TxoutType::NULL_DATA). */
+class DataCarrier
+{
+private:
+    CScript m_script;
+
+public:
+    explicit DataCarrier(const CScript& script) : m_script(script) {}
+
+    const CScript& GetScript() const LIFETIMEBOUND { return m_script; }
+
+    friend bool operator==(const DataCarrier& a, const DataCarrier& b) { return a.GetScript() == b.GetScript(); }
+    friend bool operator<(const DataCarrier& a, const DataCarrier& b) { return a.GetScript() < b.GetScript(); }
+};
 
 class CNoDestination
 {
@@ -162,5 +214,85 @@ bool ExtractDestination(const CScript& scriptPubKey, CTxDestination& addressRet)
  * script for CNoDestination.
  */
 CScript GetScriptForDestination(const CTxDestination& dest);
+
+struct AddressError {
+    std::string message;
+    std::vector<int> locations{};
+};
+
+/**
+ * A scriptPubKey that has a bitcoin address.
+ *  * PKHash: TxoutType::PUBKEYHASH (P2PKH address)
+ *  * ScriptHash: TxoutType::SCRIPTHASH (P2SH address)
+ *  * WitnessV0ScriptHash: TxoutType::WITNESS_V0_SCRIPTHASH (P2WSH address)
+ *  * WitnessV0KeyHash: TxoutType::WITNESS_V0_KEYHASH (P2WPKH address)
+ *  * WitnessV1Taproot: TxoutType::WITNESS_V1_TAPROOT (P2TR address)
+ *  * PayToAnchor: TxoutType::ANCHOR (P2A address)
+ *  * WitnessUnknown: TxoutType::WITNESS_UNKNOWN (P2W??? address)
+ */
+class Address
+{
+public:
+    using Kind = std::variant<PKHash, ScriptHash, WitnessV0ScriptHash, WitnessV0KeyHash, WitnessV1Taproot, PayToAnchor, WitnessUnknown>;
+
+private:
+    Kind m_kind;
+
+public:
+    template <typename T>
+        requires std::constructible_from<Kind, T&&>
+    Address(T&& kind) : m_kind(std::forward<T>(kind)) {}
+
+    /** Parse an address for the given chain. On failure, locations holds the likely error positions when known. */
+    static util::Expected<Address, AddressError> FromString(const std::string& str, const CChainParams& params);
+    /** Recover the address a scriptPubKey pays to. Fails for P2PK, bare multisig, null data and nonstandard scripts. */
+    static util::Expected<Address, AddressError> FromScript(const CScript& script);
+    std::string ToString(const CChainParams& params) const;
+
+    CScript GetScript() const;
+
+    template <typename T>
+    const T* GetIf() const LIFETIMEBOUND { return std::get_if<T>(&m_kind); }
+
+    template <typename Visitor>
+    decltype(auto) Visit(Visitor&& visitor) const { return std::visit(std::forward<Visitor>(visitor), m_kind); }
+
+    friend bool operator==(const Address& a, const Address& b) { return a.m_kind == b.m_kind; }
+    friend bool operator<(const Address& a, const Address& b) { return a.m_kind < b.m_kind; }
+};
+
+/**
+ * Any scriptPubKey, categorized by what can be recovered from it.
+ *  * Address: has a bitcoin address
+ *  * PubKeyDestination: TxoutType::PUBKEY (P2PK), has a public key but no address
+ *  * DataCarrier: TxoutType::NULL_DATA, an OP_RETURN data output
+ *  * BareMultisig: TxoutType::MULTISIG, a bare multisig output
+ *  * NonstandardScript: TxoutType::NONSTANDARD, everything else
+ */
+class Destination
+{
+public:
+    using Kind = std::variant<Address, PubKeyDestination, DataCarrier, BareMultisig, NonstandardScript>;
+
+private:
+    Kind m_kind;
+
+public:
+    template <typename T>
+        requires std::constructible_from<Kind, T&&>
+    Destination(T&& kind) : m_kind(std::forward<T>(kind)) {}
+
+    /** Categorize a scriptPubKey. Never fails: unrecognized scripts become a NonstandardScript. */
+    static Destination FromScript(const CScript& script);
+
+    std::optional<Address> GetAddress() const;
+    std::optional<CPubKey> GetPubKey() const;
+
+    template <typename Visitor>
+    decltype(auto) Visit(Visitor&& visitor) const { return std::visit(std::forward<Visitor>(visitor), m_kind); }
+
+    friend bool operator==(const Destination& a, const Destination& b) { return a.m_kind == b.m_kind; }
+    friend bool operator<(const Destination& a, const Destination& b) { return a.m_kind < b.m_kind; }
+};
 
 #endif // BITCOIN_ADDRESSTYPE_H

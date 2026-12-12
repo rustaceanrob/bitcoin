@@ -124,6 +124,33 @@ std::ostream& operator<<(std::ostream& os, const CTxDestination& dest)
     return os;
 }
 
+std::ostream& operator<<(std::ostream& os, const DataCarrier& dest)
+{
+    return os << strprintf("DataCarrier(script=%s)", dest.GetScript());
+}
+
+std::ostream& operator<<(std::ostream& os, const BareMultisig& dest)
+{
+    return os << strprintf("BareMultisig(script=%s)", dest.GetScript());
+}
+
+std::ostream& operator<<(std::ostream& os, const NonstandardScript& dest)
+{
+    return os << strprintf("NonstandardScript(script=%s)", dest.GetScript());
+}
+
+std::ostream& operator<<(std::ostream& os, const Address& dest)
+{
+    dest.Visit([&os](const auto& alt) { os << alt; });
+    return os;
+}
+
+std::ostream& operator<<(std::ostream& os, const Destination& dest)
+{
+    dest.Visit([&os](const auto& alt) { os << alt; });
+    return os;
+}
+
 std::ostream& operator<<(std::ostream& os, const CPubKey& pk)
 {
     return os << strprintf("CPubKey(pubkey=%s)", HexStr(pk));
