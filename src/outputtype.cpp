@@ -51,7 +51,7 @@ std::string FormatAllOutputTypes()
     return util::Join(OUTPUT_TYPES, ", ", [](const auto& i) { return "\"" + FormatOutputType(i) + "\""; });
 }
 
-CTxDestination AddAndGetDestinationForScript(FlatSigningProvider& keystore, const CScript& script, OutputType type)
+Address AddAndGetDestinationForScript(FlatSigningProvider& keystore, const CScript& script, OutputType type)
 {
     // Add script to keystore
     keystore.scripts.emplace(CScriptID(script), script);
@@ -61,8 +61,8 @@ CTxDestination AddAndGetDestinationForScript(FlatSigningProvider& keystore, cons
         return ScriptHash(script);
     case OutputType::P2SH_SEGWIT:
     case OutputType::BECH32: {
-        CTxDestination witdest = WitnessV0ScriptHash(script);
-        CScript witprog = GetScriptForDestination(witdest);
+        Address witdest = WitnessV0ScriptHash(script);
+        CScript witprog = witdest.GetScript();
         // Add the redeemscript, so that P2WSH and P2SH-P2WSH outputs are recognized as ours.
         keystore.scripts.emplace(CScriptID(witprog), witprog);
         if (type == OutputType::BECH32) {

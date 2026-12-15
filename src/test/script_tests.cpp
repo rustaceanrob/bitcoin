@@ -1410,7 +1410,7 @@ BOOST_AUTO_TEST_CASE(sign_invalid_miniscript)
     TaprootBuilder builder;
     builder.Add(0, {invalid_pubkey}, 0xc0);
     builder.Finalize(XOnlyPubKey::NUMS_H);
-    prev.vout.emplace_back(0, GetScriptForDestination(builder.GetOutput()));
+    prev.vout.emplace_back(0, Address{builder.GetOutput()}.GetScript());
     curr.vin.emplace_back(COutPoint{prev.GetHash(), 0});
     sig_data.tr_spenddata = builder.GetSpendData();
 

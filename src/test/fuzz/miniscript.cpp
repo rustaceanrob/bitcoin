@@ -1012,7 +1012,7 @@ CScript ScriptPubKey(MsCtx ctx, const CScript& script, TaprootBuilder& builder)
     // For Taproot outputs we always use a tree with a single script and a dummy internal key.
     builder.Add(0, script, TAPROOT_LEAF_TAPSCRIPT);
     builder.Finalize(XOnlyPubKey::NUMS_H);
-    return GetScriptForDestination(builder.GetOutput());
+    return Address{builder.GetOutput()}.GetScript();
 }
 
 //! Fill the witness with the data additional to the script satisfaction.

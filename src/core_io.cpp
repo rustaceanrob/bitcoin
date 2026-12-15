@@ -410,8 +410,6 @@ std::string EncodeHexTx(const CTransaction& tx)
 
 void ScriptToUniv(const CScript& script, UniValue& out, bool include_hex, bool include_address, const SigningProvider* provider)
 {
-    CTxDestination address;
-
     out.pushKV("asm", ScriptToAsmStr(script));
     if (include_address) {
         out.pushKV("desc", InferDescriptor(script, provider ? *provider : DUMMY_SIGNING_PROVIDER)->ToString());
@@ -423,8 +421,10 @@ void ScriptToUniv(const CScript& script, UniValue& out, bool include_hex, bool i
     std::vector<std::vector<unsigned char>> solns;
     const TxoutType type{Solver(script, solns)};
 
-    if (include_address && ExtractDestination(script, address) && type != TxoutType::PUBKEY) {
-        out.pushKV("address", EncodeDestination(address));
+    if (include_address) {
+        if (auto address = Address::FromScript(script)) {
+            out.pushKV("address", address->ToString(Params()));
+        }
     }
     out.pushKV("type", GetTxnOutputType(type));
 }

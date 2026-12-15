@@ -50,7 +50,7 @@ CBlock CreateTestBlock(
         {coinbase_to_spend},
         {COutPoint(coinbase_to_spend->GetHash(), 0)},
         chainstate.m_chain.Height() + 1, keys, outputs, {}, {})};
-    const CScript coinbase_spk{GetScriptForDestination(coinbase_taproot)};
+    const CScript coinbase_spk{Address{coinbase_taproot}.GetScript()};
     test_setup.CreateAndProcessBlock({first_tx}, coinbase_spk);
 
     std::vector<CMutableTransaction> txs;

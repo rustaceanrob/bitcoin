@@ -289,15 +289,15 @@ void ParsePrevouts(const UniValue& prevTxsUnival, FlatSigningProvider* keystore,
                 }
 
                 if (is_p2sh) {
-                    const CTxDestination p2sh{ScriptHash(script)};
-                    const CTxDestination p2sh_p2wsh{ScriptHash(witness_output_script)};
-                    if (scriptPubKey == GetScriptForDestination(p2sh)) {
+                    const Address p2sh{ScriptHash(script)};
+                    const Address p2sh_p2wsh{ScriptHash(witness_output_script)};
+                    if (scriptPubKey == p2sh.GetScript()) {
                         // traditional p2sh; arguably an error if
                         // we got here with rs.IsNull(), because
                         // that means the p2sh script was specified
                         // via witnessScript param, but for now
                         // we'll just quietly accept it
-                    } else if (scriptPubKey == GetScriptForDestination(p2sh_p2wsh)) {
+                    } else if (scriptPubKey == p2sh_p2wsh.GetScript()) {
                         // p2wsh encoded as p2sh; ideally the witness
                         // script was specified in the witnessScript
                         // param, but also support specifying it via
@@ -313,8 +313,8 @@ void ParsePrevouts(const UniValue& prevTxsUnival, FlatSigningProvider* keystore,
                     // was specified by redeemScript rather than
                     // witnessScript (ie, ws.IsNull() == true), but
                     // accept it for backwards compat
-                    const CTxDestination p2wsh{WitnessV0ScriptHash(script)};
-                    if (scriptPubKey != GetScriptForDestination(p2wsh)) {
+                    const Address p2wsh{WitnessV0ScriptHash(script)};
+                    if (scriptPubKey != p2wsh.GetScript()) {
                         throw JSONRPCError(RPC_INVALID_PARAMETER, "redeemScript/witnessScript does not match scriptPubKey");
                     }
                 }

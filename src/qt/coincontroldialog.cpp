@@ -408,7 +408,6 @@ void CoinControlDialog::updateLabels(CCoinControl& m_coin_control, WalletModel *
         nAmount += out.txout.nValue;
 
         // Bytes
-        CTxDestination address;
         int witnessversion = 0;
         std::vector<unsigned char> witnessprogram;
         if (out.txout.scriptPubKey.IsWitnessProgram(witnessversion, witnessprogram))
@@ -428,10 +427,10 @@ void CoinControlDialog::updateLabels(CCoinControl& m_coin_control, WalletModel *
             }
             fWitness = true;
         }
-        else if(ExtractDestination(out.txout.scriptPubKey, address))
+        else if (const auto address = Address::FromScript(out.txout.scriptPubKey))
         {
             CPubKey pubkey;
-            PKHash* pkhash = std::get_if<PKHash>(&address);
+            const PKHash* pkhash = address->GetIf<PKHash>();
             if (pkhash && model->wallet().getPubKey(out.txout.scriptPubKey, ToKeyID(*pkhash), pubkey))
             {
                 nBytesInputs += (pubkey.IsCompressed() ? 148 : 180);
@@ -602,11 +601,10 @@ void CoinControlDialog::updateView()
             itemOutput->setCheckState(COLUMN_CHECKBOX,Qt::Unchecked);
 
             // address
-            CTxDestination outputAddress;
             QString sAddress = "";
-            if(ExtractDestination(out.txout.scriptPubKey, outputAddress))
+            if (const auto outputAddress = Address::FromScript(out.txout.scriptPubKey))
             {
-                sAddress = QString::fromStdString(EncodeDestination(outputAddress));
+                sAddress = QString::fromStdString(outputAddress->ToString(Params()));
 
                 // if listMode or change => show bitcoin address. In tree mode, address is not shown again for direct wallet address outputs
                 if (!treeMode || (!(sAddress == sWalletAddress)))

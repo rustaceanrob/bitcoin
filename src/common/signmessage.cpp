@@ -31,12 +31,13 @@ MessageVerificationResult MessageVerify(
     const std::string& signature,
     const std::string& message)
 {
-    CTxDestination destination = DecodeDestination(address);
-    if (!IsValidDestination(destination)) {
+    const auto destination = Address::FromString(address, Params());
+    if (!destination) {
         return MessageVerificationResult::ERR_INVALID_ADDRESS;
     }
 
-    if (std::get_if<PKHash>(&destination) == nullptr) {
+    const PKHash* pkhash = destination->GetIf<PKHash>();
+    if (pkhash == nullptr) {
         return MessageVerificationResult::ERR_ADDRESS_NO_KEY;
     }
 
@@ -50,7 +51,7 @@ MessageVerificationResult MessageVerify(
         return MessageVerificationResult::ERR_PUBKEY_NOT_RECOVERED;
     }
 
-    if (!(PKHash(pubkey) == *std::get_if<PKHash>(&destination))) {
+    if (!(PKHash(pubkey) == *pkhash)) {
         return MessageVerificationResult::ERR_NOT_SIGNED;
     }
 

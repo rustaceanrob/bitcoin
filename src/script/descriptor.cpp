@@ -1485,7 +1485,7 @@ protected:
         builder.Finalize(xpk);
         WitnessV1Taproot output = builder.GetOutput();
         out.tr_trees[output] = builder;
-        return Vector(GetScriptForDestination(output));
+        return Vector(Address{output}.GetScript());
     }
     bool ToStringSubScriptHelper(const SigningProvider* arg, std::string& ret, const StringType type, const DescriptorCache* cache = nullptr) const override
     {
@@ -1734,7 +1734,7 @@ protected:
         XOnlyPubKey xpk(keys[0]);
         if (!xpk.IsFullyValid()) return {};
         WitnessV1Taproot output{xpk};
-        return Vector(GetScriptForDestination(output));
+        return Vector(Address{output}.GetScript());
     }
 public:
     RawTRDescriptor(std::unique_ptr<PubkeyProvider> output_key) : DescriptorImpl(Vector(std::move(output_key)), "rawtr") {}
