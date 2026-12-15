@@ -48,7 +48,7 @@ void TestUnloadWallet(std::shared_ptr<CWallet>&& wallet);
 /** Returns a new encoded destination from the wallet (hardcoded to BECH32) */
 std::string getnewaddress(CWallet& w);
 /** Returns a new destination, of an specific type, from the wallet */
-CTxDestination getNewDestination(CWallet& w, OutputType output_type);
+Address getNewDestination(CWallet& w, OutputType output_type);
 
 using MockableData = std::map<SerializeData, SerializeData, std::less<>>;
 

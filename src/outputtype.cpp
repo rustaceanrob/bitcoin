@@ -77,17 +77,14 @@ Address AddAndGetDestinationForScript(FlatSigningProvider& keystore, const CScri
     AssertUnreachable();
 }
 
-std::optional<OutputType> OutputTypeFromDestination(const CTxDestination& dest) {
-    if (std::holds_alternative<PKHash>(dest) ||
-        std::holds_alternative<ScriptHash>(dest)) {
+std::optional<OutputType> OutputTypeFromDestination(const Address& dest) {
+    if (dest.GetIf<PKHash>() || dest.GetIf<ScriptHash>()) {
         return OutputType::LEGACY;
     }
-    if (std::holds_alternative<WitnessV0KeyHash>(dest) ||
-        std::holds_alternative<WitnessV0ScriptHash>(dest)) {
+    if (dest.GetIf<WitnessV0KeyHash>() || dest.GetIf<WitnessV0ScriptHash>()) {
         return OutputType::BECH32;
     }
-    if (std::holds_alternative<WitnessV1Taproot>(dest) ||
-        std::holds_alternative<WitnessUnknown>(dest)) {
+    if (dest.GetIf<WitnessV1Taproot>() || dest.GetIf<WitnessUnknown>()) {
         return OutputType::BECH32M;
     }
     return std::nullopt;

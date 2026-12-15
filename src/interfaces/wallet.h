@@ -95,7 +95,7 @@ public:
     virtual std::string getWalletName() = 0;
 
     // Get a new address.
-    virtual util::Result<CTxDestination> getNewDestination(OutputType type, const std::string& label) = 0;
+    virtual util::Result<Address> getNewDestination(OutputType type, const std::string& label) = 0;
 
     //! Get public key.
     virtual bool getPubKey(const CScript& script, const CKeyID& address, CPubKey& pub_key) = 0;
@@ -111,16 +111,16 @@ public:
     virtual SigningResult signMessage(const std::string& message, const PKHash& pkhash, std::string& str_sig) = 0;
 
     //! Return whether wallet has private key.
-    virtual bool isSpendable(const CTxDestination& dest) = 0;
+    virtual bool isSpendable(const Address& dest) = 0;
 
     //! Add or update address.
-    virtual bool setAddressBook(const CTxDestination& dest, const std::string& name, const std::optional<wallet::AddressPurpose>& purpose) = 0;
+    virtual bool setAddressBook(const Address& dest, const std::string& name, const std::optional<wallet::AddressPurpose>& purpose) = 0;
 
     // Remove address.
-    virtual bool delAddressBook(const CTxDestination& dest) = 0;
+    virtual bool delAddressBook(const Address& dest) = 0;
 
     //! Look up address in wallet, return whether exists.
-    virtual bool getAddress(const CTxDestination& dest,
+    virtual bool getAddress(const Address& dest,
         std::string* name,
         wallet::AddressPurpose* purpose) = 0;
 
@@ -131,10 +131,10 @@ public:
     virtual std::vector<std::string> getAddressReceiveRequests() = 0;
 
     //! Save or remove receive request.
-    virtual bool setAddressReceiveRequest(const CTxDestination& dest, const std::string& id, const std::string& value) = 0;
+    virtual bool setAddressReceiveRequest(const Address& dest, const std::string& id, const std::string& value) = 0;
 
     //! Display address on external signer
-    virtual util::Result<void> displayAddress(const CTxDestination& dest) = 0;
+    virtual util::Result<void> displayAddress(const Address& dest) = 0;
 
     //! Lock coin.
     virtual bool lockCoin(const COutPoint& output, bool write_to_db) = 0;
@@ -247,7 +247,7 @@ public:
 
     //! Return AvailableCoins + LockedCoins grouped by wallet address.
     //! (put change in one group with wallet address)
-    using CoinsList = std::map<CTxDestination, std::vector<std::tuple<COutPoint, WalletTxOut>>>;
+    using CoinsList = std::map<Address, std::vector<std::tuple<COutPoint, WalletTxOut>>>;
     virtual CoinsList listCoins() = 0;
 
     //! Return wallet transaction output information.
@@ -302,7 +302,7 @@ public:
     virtual std::unique_ptr<Handler> handleStatusChanged(StatusChangedFn fn) = 0;
 
     //! Register handler for address book changed messages.
-    using AddressBookChangedFn = std::function<void(const CTxDestination& address,
+    using AddressBookChangedFn = std::function<void(const Address& address,
         const std::string& label,
         bool is_mine,
         wallet::AddressPurpose purpose,
@@ -367,12 +367,12 @@ public:
 //! Information about one wallet address.
 struct WalletAddress
 {
-    CTxDestination dest;
+    Address dest;
     bool is_mine;
     wallet::AddressPurpose purpose;
     std::string name;
 
-    WalletAddress(CTxDestination dest, bool is_mine, wallet::AddressPurpose purpose, std::string name)
+    WalletAddress(Address dest, bool is_mine, wallet::AddressPurpose purpose, std::string name)
         : dest(std::move(dest)), is_mine(is_mine), purpose(std::move(purpose)), name(std::move(name))
     {
     }
@@ -402,7 +402,7 @@ struct WalletTx
     std::vector<bool> txin_is_mine;
     std::vector<bool> txout_is_mine;
     std::vector<bool> txout_is_change;
-    std::vector<CTxDestination> txout_address;
+    std::vector<Destination> txout_address;
     std::vector<bool> txout_address_is_mine;
     CAmount credit;
     CAmount debit;

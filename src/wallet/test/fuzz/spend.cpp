@@ -64,7 +64,7 @@ FUZZ_TARGET(wallet_create_transaction, .init = initialize_setup)
     coin_control.m_avoid_partial_spends = fuzzed_data_provider.ConsumeBool();
     coin_control.m_include_unsafe_inputs = fuzzed_data_provider.ConsumeBool();
     if (fuzzed_data_provider.ConsumeBool()) coin_control.m_confirm_target = fuzzed_data_provider.ConsumeIntegralInRange<unsigned int>(0, 999'000);
-    coin_control.destChange = fuzzed_data_provider.ConsumeBool() ? fuzzed_wallet.GetDestination(fuzzed_data_provider) : ConsumeTxDestination(fuzzed_data_provider);
+    coin_control.destChange = fuzzed_data_provider.ConsumeBool() ? std::optional<Address>{fuzzed_wallet.GetDestination(fuzzed_data_provider)} : ConsumeTxDestination(fuzzed_data_provider).GetAddress();
     if (fuzzed_data_provider.ConsumeBool()) coin_control.m_change_type = fuzzed_data_provider.PickValueInArray(OUTPUT_TYPES);
     if (fuzzed_data_provider.ConsumeBool()) coin_control.m_feerate = CFeeRate(ConsumeMoney(fuzzed_data_provider, /*max=*/COIN));
     coin_control.m_allow_other_inputs = fuzzed_data_provider.ConsumeBool();
@@ -81,7 +81,7 @@ FUZZ_TARGET(wallet_create_transaction, .init = initialize_setup)
         all_values += n_value;
         if (all_values > MAX_MONEY) return;
         tx.vout[0].nValue = n_value;
-        tx.vout[0].scriptPubKey = GetScriptForDestination(fuzzed_wallet.GetDestination(fuzzed_data_provider));
+        tx.vout[0].scriptPubKey = fuzzed_wallet.GetDestination(fuzzed_data_provider).GetScript();
         LOCK(fuzzed_wallet.wallet->cs_wallet);
         auto txid{tx.GetHash()};
         auto ret{fuzzed_wallet.wallet->mapWallet.emplace(std::piecewise_construct, std::forward_as_tuple(txid), std::forward_as_tuple(MakeTransactionRef(std::move(tx)), TxStateConfirmed{chainstate.m_chain.Tip()->GetBlockHash(), chainstate.m_chain.Height(), /*index=*/0}))};
@@ -91,7 +91,7 @@ FUZZ_TARGET(wallet_create_transaction, .init = initialize_setup)
 
     std::vector<CRecipient> recipients;
     LIMITED_WHILE (fuzzed_data_provider.ConsumeBool(), 100) {
-        CTxDestination destination;
+        std::optional<Destination> destination;
         CallOneOf(
             fuzzed_data_provider,
             [&] {
@@ -100,13 +100,13 @@ FUZZ_TARGET(wallet_create_transaction, .init = initialize_setup)
             [&] {
                 CScript script;
                 script << OP_RETURN;
-                destination = CNoDestination{script};
+                destination = DataCarrier{script};
             },
             [&] {
                 destination = ConsumeTxDestination(fuzzed_data_provider);
             }
         );
-        recipients.push_back({destination,
+        recipients.push_back({*destination,
                               /*nAmount=*/ConsumeMoney(fuzzed_data_provider),
                               /*fSubtractFeeFromAmount=*/fuzzed_data_provider.ConsumeBool()});
     }

@@ -66,28 +66,26 @@ static RPCMethod validateaddress()
         },
         [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue
         {
-            std::string error_msg;
-            std::vector<int> error_locations;
-            CTxDestination dest = DecodeDestination(request.params[0].get_str(), error_msg, &error_locations);
-            const bool isValid = IsValidDestination(dest);
-            CHECK_NONFATAL(isValid == error_msg.empty());
+            const auto dest = Address::FromString(request.params[0].get_str(), Params());
 
             UniValue ret(UniValue::VOBJ);
-            ret.pushKV("isvalid", isValid);
-            if (isValid) {
-                std::string currentAddress = EncodeDestination(dest);
+            ret.pushKV("isvalid", dest.has_value());
+            if (dest) {
+                std::string currentAddress = dest->ToString(Params());
                 ret.pushKV("address", currentAddress);
 
-                CScript scriptPubKey = GetScriptForDestination(dest);
+                CScript scriptPubKey = dest->GetScript();
                 ret.pushKV("scriptPubKey", HexStr(scriptPubKey));
 
-                UniValue detail = DescribeAddress(dest);
+                UniValue detail = DescribeAddress(*dest);
                 ret.pushKVs(std::move(detail));
             } else {
+                const AddressError& error = dest.error();
+                CHECK_NONFATAL(!error.message.empty());
                 UniValue error_indices(UniValue::VARR);
-                for (int i : error_locations) error_indices.push_back(i);
+                for (int i : error.locations) error_indices.push_back(i);
                 ret.pushKV("error_locations", std::move(error_indices));
-                ret.pushKV("error", error_msg);
+                ret.pushKV("error", error.message);
             }
 
             return ret;

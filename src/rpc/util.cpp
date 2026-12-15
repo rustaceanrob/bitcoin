@@ -274,16 +274,6 @@ class DescribeAddressVisitor
 public:
     explicit DescribeAddressVisitor() = default;
 
-    UniValue operator()(const CNoDestination& dest) const
-    {
-        return UniValue(UniValue::VOBJ);
-    }
-
-    UniValue operator()(const PubKeyDestination& dest) const
-    {
-        return UniValue(UniValue::VOBJ);
-    }
-
     UniValue operator()(const PKHash& keyID) const
     {
         UniValue obj(UniValue::VOBJ);
@@ -348,9 +338,9 @@ public:
     }
 };
 
-UniValue DescribeAddress(const CTxDestination& dest)
+UniValue DescribeAddress(const Address& dest)
 {
-    return std::visit(DescribeAddressVisitor(), dest);
+    return dest.Visit(DescribeAddressVisitor());
 }
 
 /**

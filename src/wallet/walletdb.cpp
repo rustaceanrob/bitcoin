@@ -951,7 +951,12 @@ static DBErrors LoadAddressBookRecords(CWallet* pwallet, DatabaseBatch& batch) E
         key >> strAddress;
         std::string label;
         value >> label;
-        pwallet->m_address_book[DecodeDestination(strAddress)].SetLabel(label);
+        const auto dest = Address::FromString(strAddress, Params());
+        if (!dest) {
+            pwallet->WalletLogPrintf("Warning: skipping label for undecodable address '%s'", strAddress);
+            return DBErrors::LOAD_OK;
+        }
+        pwallet->m_address_book[*dest].SetLabel(label);
         return DBErrors::LOAD_OK;
     });
     result = std::max(result, name_res.m_result);
@@ -967,7 +972,12 @@ static DBErrors LoadAddressBookRecords(CWallet* pwallet, DatabaseBatch& batch) E
         if (!purpose) {
             pwallet->WalletLogPrintf("Warning: nonstandard purpose string '%s' for address '%s'", purpose_str, strAddress);
         }
-        pwallet->m_address_book[DecodeDestination(strAddress)].purpose = purpose;
+        const auto dest = Address::FromString(strAddress, Params());
+        if (!dest) {
+            pwallet->WalletLogPrintf("Warning: skipping purpose for undecodable address '%s'", strAddress);
+            return DBErrors::LOAD_OK;
+        }
+        pwallet->m_address_book[*dest].purpose = purpose;
         return DBErrors::LOAD_OK;
     });
     result = std::max(result, purpose_res.m_result);
@@ -979,7 +989,11 @@ static DBErrors LoadAddressBookRecords(CWallet* pwallet, DatabaseBatch& batch) E
         key >> strAddress;
         key >> strKey;
         value >> strValue;
-        const CTxDestination& dest{DecodeDestination(strAddress)};
+        const auto dest = Address::FromString(strAddress, Params());
+        if (!dest) {
+            pwallet->WalletLogPrintf("Warning: skipping destination data for undecodable address '%s'", strAddress);
+            return DBErrors::LOAD_OK;
+        }
         if (strKey.compare("used") == 0) {
             // Load "used" key indicating if an IsMine address has
             // previously been spent from with avoid_reuse option enabled.
@@ -987,11 +1001,11 @@ static DBErrors LoadAddressBookRecords(CWallet* pwallet, DatabaseBatch& batch) E
             // hold more information in the future. Current values are just
             // "1" or "p" for present (which was written prior to
             // f5ba424cd44619d9b9be88b8593d69a7ba96db26).
-            pwallet->LoadAddressPreviouslySpent(dest);
+            pwallet->LoadAddressPreviouslySpent(*dest);
         } else if (strKey.starts_with("rr")) {
             // Load "rr##" keys where ## is a decimal number, and strValue
             // is a serialized RecentRequestEntry object.
-            pwallet->LoadAddressReceiveRequest(dest, strKey.substr(2), strValue);
+            pwallet->LoadAddressReceiveRequest(*dest, strKey.substr(2), strValue);
         }
         return DBErrors::LOAD_OK;
     });
@@ -1312,26 +1326,26 @@ bool RunWithinTxn(WalletDatabase& database, std::string_view process_desc, const
     return RunWithinTxn(*batch, process_desc, func);
 }
 
-bool WalletBatch::WriteAddressPreviouslySpent(const CTxDestination& dest, bool previously_spent)
+bool WalletBatch::WriteAddressPreviouslySpent(const Address& dest, bool previously_spent)
 {
-    auto key{std::make_pair(DBKeys::DESTDATA, std::make_pair(EncodeDestination(dest), std::string("used")))};
+    auto key{std::make_pair(DBKeys::DESTDATA, std::make_pair(dest.ToString(Params()), std::string("used")))};
     return previously_spent ? WriteIC(key, std::string("1")) : EraseIC(key);
 }
 
-bool WalletBatch::WriteAddressReceiveRequest(const CTxDestination& dest, const std::string& id, const std::string& receive_request)
+bool WalletBatch::WriteAddressReceiveRequest(const Address& dest, const std::string& id, const std::string& receive_request)
 {
-    return WriteIC(std::make_pair(DBKeys::DESTDATA, std::make_pair(EncodeDestination(dest), "rr" + id)), receive_request);
+    return WriteIC(std::make_pair(DBKeys::DESTDATA, std::make_pair(dest.ToString(Params()), "rr" + id)), receive_request);
 }
 
-bool WalletBatch::EraseAddressReceiveRequest(const CTxDestination& dest, const std::string& id)
+bool WalletBatch::EraseAddressReceiveRequest(const Address& dest, const std::string& id)
 {
-    return EraseIC(std::make_pair(DBKeys::DESTDATA, std::make_pair(EncodeDestination(dest), "rr" + id)));
+    return EraseIC(std::make_pair(DBKeys::DESTDATA, std::make_pair(dest.ToString(Params()), "rr" + id)));
 }
 
-bool WalletBatch::EraseAddressData(const CTxDestination& dest)
+bool WalletBatch::EraseAddressData(const Address& dest)
 {
     DataStream prefix;
-    prefix << DBKeys::DESTDATA << EncodeDestination(dest);
+    prefix << DBKeys::DESTDATA << dest.ToString(Params());
     return m_batch->ErasePrefix(prefix);
 }
 

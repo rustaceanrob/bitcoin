@@ -45,11 +45,11 @@ static void WalletMigration(benchmark::Bench& bench)
     int NUM_WATCH_ONLY_ADDR = 20;
 
     // Add watch-only addresses
-    std::vector<std::pair<CScript, CTxDestination>> scripts_watch_only;
+    std::vector<std::pair<CScript, Address>> scripts_watch_only;
     for (int w = 0; w < NUM_WATCH_ONLY_ADDR; ++w) {
         CKey key = GenerateRandomKey();
         const PKHash dest{key.GetPubKey()};
-        scripts_watch_only.emplace_back(GetScriptForDestination(dest), dest);
+        scripts_watch_only.emplace_back(Address{dest}.GetScript(), dest);
     }
 
     // Generate transactions and local addresses
@@ -85,11 +85,11 @@ static void WalletMigration(benchmark::Bench& bench)
                 // Load key, scripts and create address book record
                 CPubKey pubkey = key.GetPubKey();
                 Assert(legacy_spkm->LoadKey(key, pubkey));
-                CTxDestination dest{PKHash(pubkey)};
+                Address dest{PKHash(pubkey)};
                 Assert(wallet->SetAddressBook(dest, strprintf("legacy_%d", j), /*purpose=*/std::nullopt));
 
                 CMutableTransaction mtx;
-                mtx.vout.emplace_back(COIN, GetScriptForDestination(dest));
+                mtx.vout.emplace_back(COIN, dest.GetScript());
                 mtx.vout.emplace_back(COIN, scripts_watch_only.at(j % NUM_WATCH_ONLY_ADDR).first);
                 // Use distinct dummy prevouts so all txs don't appear to spend the same null outpoint
                 mtx.vin.emplace_back(COutPoint(Txid::FromUint256(uint256{uint8_t(j + 1)}), 0));

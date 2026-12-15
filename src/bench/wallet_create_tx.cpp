@@ -129,7 +129,7 @@ static void WalletCreateTx(benchmark::Bench& bench, const OutputType output_type
 
     // Generate chain; each coinbase will have two outputs to fill-up the wallet
     const auto& params = Params();
-    const CScript coinbase_out{GetScriptForDestination(dest)};
+    const CScript coinbase_out{dest.GetScript()};
     unsigned int chain_size = 5000; // 5k blocks means 10k UTXO for the wallet (minus 200 due COINBASE_MATURITY)
     for (unsigned int i = 0; i < chain_size; ++i) {
         generateFakeBlock(params, test_setup->m_node, wallet, coinbase_out);
@@ -183,7 +183,7 @@ static void AvailableCoins(benchmark::Bench& bench, const std::vector<OutputType
     std::vector<CScript> dest_wallet;
     dest_wallet.reserve(output_type.size());
     for (auto type : output_type) {
-        dest_wallet.emplace_back(GetScriptForDestination(getNewDestination(wallet, type)));
+        dest_wallet.emplace_back(getNewDestination(wallet, type).GetScript());
     }
 
     // Generate chain; each coinbase will have two outputs to fill-up the wallet

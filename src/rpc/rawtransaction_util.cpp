@@ -20,9 +20,11 @@
 #include <script/script.h>
 #include <script/sign.h>
 #include <script/signingprovider.h>
+#include <script/solver.h>
 #include <tinyformat.h>
 #include <univalue.h>
 #include <util/check.h>
+#include <util/overloaded.h>
 #include <util/rbf.h>
 #include <util/translation.h>
 #include <util/vector.h>
@@ -109,11 +111,11 @@ UniValue NormalizeOutputs(const UniValue& outputs_in)
     return outputs;
 }
 
-std::vector<std::pair<CTxDestination, CAmount>> ParseOutputs(const UniValue& outputs)
+std::vector<std::pair<Destination, CAmount>> ParseOutputs(const UniValue& outputs)
 {
     // Duplicate checking
-    std::set<CTxDestination> destinations;
-    std::vector<std::pair<CTxDestination, CAmount>> parsed_outputs;
+    std::set<Address> destinations;
+    std::vector<std::pair<Destination, CAmount>> parsed_outputs;
     bool has_data{false};
     const auto& keys{outputs.getKeys()};
     const auto& values{outputs.getValues()};
@@ -126,20 +128,20 @@ std::vector<std::pair<CTxDestination, CAmount>> ParseOutputs(const UniValue& out
             }
             has_data = true;
             std::vector<unsigned char> data = ParseHexV(value, "Data");
-            CTxDestination destination{CNoDestination{CScript() << OP_RETURN << data}};
+            Destination destination{DataCarrier{CScript() << OP_RETURN << data}};
             CAmount amount{0};
             parsed_outputs.emplace_back(destination, amount);
         } else {
-            CTxDestination destination{DecodeDestination(name_)};
+            const auto destination{Address::FromString(name_, Params())};
             CAmount amount{AmountFromValue(value)};
-            if (!IsValidDestination(destination)) {
+            if (!destination) {
                 throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, std::string("Invalid Bitcoin address: ") + name_);
             }
 
-            if (!destinations.insert(destination).second) {
+            if (!destinations.insert(*destination).second) {
                 throw JSONRPCError(RPC_INVALID_PARAMETER, std::string("Invalid parameter, duplicated address: ") + name_);
             }
-            parsed_outputs.emplace_back(destination, amount);
+            parsed_outputs.emplace_back(*destination, amount);
         }
     }
     return parsed_outputs;
@@ -150,9 +152,15 @@ void AddOutputs(CMutableTransaction& rawTx, const UniValue& outputs_in)
     UniValue outputs(UniValue::VOBJ);
     outputs = NormalizeOutputs(outputs_in);
 
-    std::vector<std::pair<CTxDestination, CAmount>> parsed_outputs = ParseOutputs(outputs);
+    std::vector<std::pair<Destination, CAmount>> parsed_outputs = ParseOutputs(outputs);
     for (const auto& [destination, nAmount] : parsed_outputs) {
-        CScript scriptPubKey = GetScriptForDestination(destination);
+        CScript scriptPubKey = destination.Visit(util::Overloaded{
+            [](const Address& address) { return address.GetScript(); },
+            [](const PubKeyDestination& pubkey) { return GetScriptForRawPubKey(pubkey.GetPubKey()); },
+            [](const DataCarrier& data) { return data.GetScript(); },
+            [](const BareMultisig& multisig) { return multisig.GetScript(); },
+            [](const NonstandardScript& nonstandard) { return nonstandard.GetScript(); },
+        });
 
         CTxOut out(nAmount, scriptPubKey);
         rawTx.vout.push_back(out);

@@ -66,11 +66,11 @@ QList<TransactionRecord> TransactionRecord::decomposeTransaction(const interface
                 TransactionRecord sub(hash, nTime);
                 sub.idx = i;
 
-                if (!std::get_if<CNoDestination>(&wtx.txout_address[i]))
+                if (const std::optional<Address> address = wtx.txout_address[i].GetAddress())
                 {
                     // Sent to Bitcoin Address
                     sub.type = TransactionRecord::SendToAddress;
-                    sub.address = EncodeDestination(wtx.txout_address[i]);
+                    sub.address = address->ToString(Params());
                 }
                 else
                 {
@@ -101,11 +101,12 @@ QList<TransactionRecord> TransactionRecord::decomposeTransaction(const interface
                 TransactionRecord sub(hash, nTime);
                 sub.idx = i; // vout index
                 sub.credit = txout.nValue;
-                if (wtx.txout_address_is_mine[i])
+                const std::optional<Address> address = wtx.txout_address[i].GetAddress();
+                if (wtx.txout_address_is_mine[i] && address)
                 {
                     // Received by Bitcoin Address
                     sub.type = TransactionRecord::RecvWithAddress;
-                    sub.address = EncodeDestination(wtx.txout_address[i]);
+                    sub.address = address->ToString(Params());
                 }
                 else
                 {

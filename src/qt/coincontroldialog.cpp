@@ -566,7 +566,7 @@ void CoinControlDialog::updateView()
 
     for (const auto& coins : model->wallet().listCoins()) {
         CCoinControlWidgetItem* itemWalletAddress{nullptr};
-        QString sWalletAddress = QString::fromStdString(EncodeDestination(coins.first));
+        QString sWalletAddress = QString::fromStdString(coins.first.ToString(Params()));
         QString sWalletLabel = model->getAddressTableModel()->labelForAddress(sWalletAddress);
         if (sWalletLabel.isEmpty())
             sWalletLabel = tr("(no label)");

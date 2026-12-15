@@ -41,7 +41,7 @@ std::string FormatAllOutputTypes();
  */
 Address AddAndGetDestinationForScript(FlatSigningProvider& keystore, const CScript& script, OutputType);
 
-/** Get the OutputType for a CTxDestination */
-std::optional<OutputType> OutputTypeFromDestination(const CTxDestination& dest);
+/** Get the OutputType for an Address */
+std::optional<OutputType> OutputTypeFromDestination(const Address& dest);
 
 #endif // BITCOIN_OUTPUTTYPE_H
