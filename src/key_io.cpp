@@ -10,7 +10,6 @@
 #include <streams.h>
 #include <tinyformat.h>
 #include <util/overflow.h>
-#include <util/overloaded.h>
 #include <util/strencodings.h>
 
 #include <algorithm>
@@ -111,41 +110,4 @@ std::string EncodeExtKey(const CExtKey& key)
     std::string ret = EncodeBase58Check(data);
     memory_cleanse(data.data(), data.size());
     return ret;
-}
-
-std::string EncodeDestination(const CTxDestination& dest)
-{
-    return std::visit(util::Overloaded{
-        [](const CNoDestination&) { return std::string{}; },
-        [](const PubKeyDestination&) { return std::string{}; },
-        [](const auto& kind) { return Address{kind}.ToString(Params()); },
-    }, dest);
-}
-
-CTxDestination DecodeDestination(const std::string& str, std::string& error_msg, std::vector<int>* error_locations)
-{
-    auto address = Address::FromString(str, Params());
-    if (!address) {
-        error_msg = std::move(address.error().message);
-        if (error_locations) *error_locations = std::move(address.error().locations);
-        return CNoDestination();
-    }
-    error_msg = "";
-    return address->Visit([](const auto& kind) -> CTxDestination { return kind; });
-}
-
-CTxDestination DecodeDestination(const std::string& str)
-{
-    std::string error_msg;
-    return DecodeDestination(str, error_msg);
-}
-
-bool IsValidDestinationString(const std::string& str, const CChainParams& params)
-{
-    return Address::FromString(str, params).has_value();
-}
-
-bool IsValidDestinationString(const std::string& str)
-{
-    return IsValidDestinationString(str, Params());
 }

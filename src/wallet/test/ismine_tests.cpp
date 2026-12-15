@@ -258,7 +258,7 @@ BOOST_AUTO_TEST_CASE(ismine_standard)
         TaprootBuilder builder;
         builder.Finalize(xpk);
         WitnessV1Taproot output = builder.GetOutput();
-        scriptPubKey = GetScriptForDestination(output);
+        scriptPubKey = Address{output}.GetScript();
         result = spk_manager->IsMine(scriptPubKey);
         BOOST_CHECK(!result);
     }
@@ -276,7 +276,7 @@ BOOST_AUTO_TEST_CASE(ismine_standard)
         TaprootBuilder builder;
         builder.Finalize(xpk);
         WitnessV1Taproot output = builder.GetOutput();
-        scriptPubKey = GetScriptForDestination(output);
+        scriptPubKey = Address{output}.GetScript();
         result = spk_manager->IsMine(scriptPubKey);
         BOOST_CHECK(result);
     }
