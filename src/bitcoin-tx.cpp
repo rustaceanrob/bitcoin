@@ -34,6 +34,7 @@
 #include <cstdio>
 #include <functional>
 #include <memory>
+#include <variant>
 
 using util::SplitString;
 using util::ToString;
@@ -310,6 +311,9 @@ static void MutateTxAddOutAddr(CMutableTransaction& tx, const std::string& strIn
     CTxDestination destination = DecodeDestination(strAddr);
     if (!IsValidDestination(destination)) {
         throw std::runtime_error("invalid TX output address");
+    }
+    if (std::holds_alternative<bip352::SilentPaymentsDestination>(destination)) {
+        throw std::runtime_error("silent payments addresses are not supported");
     }
     CScript scriptPubKey = GetScriptForDestination(destination);
 

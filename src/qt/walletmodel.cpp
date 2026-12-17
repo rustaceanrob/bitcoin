@@ -29,6 +29,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <variant>
 #include <vector>
 
 #include <QDebug>
@@ -145,7 +146,8 @@ void WalletModel::updateAddressBook(const QString &address, const QString &label
 
 bool WalletModel::validateAddress(const QString& address) const
 {
-    return IsValidDestinationString(address.toStdString());
+    const CTxDestination dest{DecodeDestination(address.toStdString())};
+    return IsValidDestination(dest) && !std::holds_alternative<bip352::SilentPaymentsDestination>(dest);
 }
 
 WalletModel::SendCoinsReturn WalletModel::prepareTransaction(WalletModelTransaction &transaction, const CCoinControl& coinControl)

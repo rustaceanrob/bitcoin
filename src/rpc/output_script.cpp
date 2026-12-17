@@ -78,8 +78,11 @@ static RPCMethod validateaddress()
                 std::string currentAddress = EncodeDestination(dest);
                 ret.pushKV("address", currentAddress);
 
-                CScript scriptPubKey = GetScriptForDestination(dest);
-                ret.pushKV("scriptPubKey", HexStr(scriptPubKey));
+                // A silent payments address has no fixed scriptPubKey
+                if (!std::holds_alternative<bip352::SilentPaymentsDestination>(dest)) {
+                    CScript scriptPubKey = GetScriptForDestination(dest);
+                    ret.pushKV("scriptPubKey", HexStr(scriptPubKey));
+                }
 
                 UniValue detail = DescribeAddress(dest);
                 ret.pushKVs(std::move(detail));

@@ -146,12 +146,13 @@ FUZZ_TARGET(script, .init = initialize_script)
         const std::string encoded_dest{EncodeDestination(tx_destination_1)};
         const UniValue json_dest{DescribeAddress(tx_destination_1)};
         (void)GetKeyForDestination(/*store=*/{}, tx_destination_1);
-        const CScript dest{GetScriptForDestination(tx_destination_1)};
+        const bool is_sp{std::holds_alternative<bip352::SilentPaymentsDestination>(tx_destination_1)};
+        const CScript dest{is_sp ? CScript{} : GetScriptForDestination(tx_destination_1)};
         const bool valid{IsValidDestination(tx_destination_1)};
 
         if (!std::get_if<PubKeyDestination>(&tx_destination_1)) {
             // Only try to round trip non-pubkey destinations since PubKeyDestination has no encoding
-            Assert(dest.empty() != valid);
+            Assert(is_sp || dest.empty() != valid);
             Assert(tx_destination_1 == DecodeDestination(encoded_dest));
             Assert(valid == IsValidDestinationString(encoded_dest));
         }
@@ -160,7 +161,7 @@ FUZZ_TARGET(script, .init = initialize_script)
         if (tx_destination_1 == tx_destination_2) {
             Assert(encoded_dest == EncodeDestination(tx_destination_2));
             Assert(json_dest.write() == DescribeAddress(tx_destination_2).write());
-            Assert(dest == GetScriptForDestination(tx_destination_2));
+            if (!is_sp) Assert(dest == GetScriptForDestination(tx_destination_2));
         }
     }
 }

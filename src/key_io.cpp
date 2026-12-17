@@ -7,6 +7,7 @@
 #include <base58.h>
 #include <bech32.h>
 #include <chainparams.h>
+#include <common/bip352.h>
 #include <script/interpreter.h>
 #include <script/script.h>
 #include <span.h>
@@ -21,6 +22,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <span>
+#include <utility>
 #include <variant>
 
 /// Maximum witness length for Bech32 addresses.
@@ -87,6 +89,11 @@ public:
 
     std::string operator()(const CNoDestination& no) const { return {}; }
     std::string operator()(const PubKeyDestination& pk) const { return {}; }
+
+    std::string operator()(const bip352::SilentPaymentsDestination& sp) const
+    {
+        return bip352::EncodeSilentPaymentsAddress(sp, m_params);
+    }
 };
 
 CTxDestination DecodeDestination(const std::string& str, const CChainParams& params, std::string& error_str, std::vector<int>* error_locations)
@@ -94,6 +101,19 @@ CTxDestination DecodeDestination(const std::string& str, const CChainParams& par
     std::vector<unsigned char> data;
     uint160 hash;
     error_str = "";
+
+    if (ToLower(str.substr(0, params.SilentPaymentsHRP().size())) == params.SilentPaymentsHRP()) {
+        auto sp_dest{bip352::DecodeSilentPaymentsAddress(str, params)};
+        if (sp_dest) return std::move(*sp_dest);
+        if (bech32::Decode(str, bech32::CharLimit::SILENT_PAYMENTS).encoding == bech32::Encoding::INVALID) {
+            auto res{bech32::LocateErrors(str, bech32::CharLimit::SILENT_PAYMENTS)};
+            if (error_locations) *error_locations = std::move(res.second);
+            error_str = std::move(res.first);
+        } else {
+            error_str = std::move(sp_dest.error());
+        }
+        return CNoDestination();
+    }
 
     // Note this will be false if it is a valid Bech32 address for a different network
     bool is_bech32 = (ToLower(str.substr(0, params.Bech32HRP().size())) == params.Bech32HRP());

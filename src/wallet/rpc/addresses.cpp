@@ -351,6 +351,7 @@ public:
     UniValue operator()(const WitnessV1Taproot& id) const { return UniValue(UniValue::VOBJ); }
     UniValue operator()(const PayToAnchor& id) const { return UniValue(UniValue::VOBJ); }
     UniValue operator()(const WitnessUnknown& id) const { return UniValue(UniValue::VOBJ); }
+    UniValue operator()(const bip352::SilentPaymentsDestination& id) const { return UniValue(UniValue::VOBJ); }
 };
 
 static UniValue DescribeWalletAddress(const CWallet& wallet, const CTxDestination& dest)
@@ -483,6 +484,9 @@ RPCMethod getaddressinfo()
         if (error_msg.empty()) error_msg = "Invalid address";
 
         throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, error_msg);
+    }
+    if (std::holds_alternative<bip352::SilentPaymentsDestination>(dest)) {
+        throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Silent payments addresses are not supported");
     }
 
     UniValue ret(UniValue::VOBJ);
@@ -705,7 +709,7 @@ RPCMethod walletdisplayaddress()
             CTxDestination dest = DecodeDestination(request.params[0].get_str());
 
             // Make sure the destination is valid
-            if (!IsValidDestination(dest)) {
+            if (!IsValidDestination(dest) || std::holds_alternative<bip352::SilentPaymentsDestination>(dest)) {
                 throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid address");
             }
 

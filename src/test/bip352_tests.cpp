@@ -5,6 +5,7 @@
 #include <common/bip352.h>
 #include <chainparams.h>
 #include <coins.h>
+#include <key_io.h>
 #include <span.h>
 #include <addresstype.h>
 #include <policy/policy.h>
@@ -375,6 +376,7 @@ BOOST_AUTO_TEST_CASE(bip352_decode_address)
         BOOST_CHECK_EQUAL(HexStr(sp->GetScanPubKey()), vec.scan_pubkey);
         BOOST_CHECK_EQUAL(HexStr(sp->GetSpendPubKey()), vec.spend_pubkey);
         BOOST_CHECK_EQUAL(HexStr(sp->GetExtensionData()), vec.extension_data);
+        BOOST_CHECK_EQUAL(EncodeSilentPaymentsAddress(*sp, Params()), vec.address);
 
         // Bech32(m) is case-insensitive as a whole; an all-uppercase address must decode identically.
         std::string flipped = ToUpper(vec.address);
@@ -428,6 +430,51 @@ BOOST_AUTO_TEST_CASE(bip352_decode_address)
     }
 
     SelectParams(ChainType::MAIN);
+}
+
+BOOST_AUTO_TEST_CASE(bip352_tx_destination)
+{
+    const std::string sp_address{"sp1qq22l5s6l9460ww6t4tkzsy2a7zejurcmzz35pt0ffrzk5erlaykdcqugecjjnjqf7ggq39vl6wexjlm00n66z94v675n7wcux6d2krr68gdjvfn2"};
+    const auto sp_dest{DecodeSilentPaymentsAddress(sp_address, Params())};
+    BOOST_REQUIRE(sp_dest.has_value());
+
+    // Bech32m is case-insensitive, so an all-uppercase address decodes to the same destination
+    for (const auto& address : {sp_address, ToUpper(sp_address)}) {
+        const CTxDestination dest{DecodeDestination(address)};
+        BOOST_REQUIRE_MESSAGE(std::holds_alternative<SilentPaymentsDestination>(dest), address);
+        BOOST_CHECK(std::get<SilentPaymentsDestination>(dest) == *sp_dest);
+        BOOST_CHECK(IsValidDestination(dest));
+        BOOST_CHECK(IsValidDestinationString(address));
+        BOOST_CHECK_EQUAL(EncodeDestination(dest), sp_address);
+        // A silent payments destination has no fixed scriptPubKey
+        BOOST_CHECK_THROW(GetScriptForDestination(dest), std::invalid_argument);
+    }
+
+    struct InvalidVector {
+        std::string address;
+        std::string expected_error;
+        std::vector<int> expected_error_locations;
+    };
+    const InvalidVector invalid_vectors[]{
+        // Bad checksum: the error is located
+        {"sp1qq22l5s6l9460ww6t4tkzsy2a7zejurcmzz35pt0ffrzk5erlaykdcqugecjjnjqf7ggq39vl6wexjlm00n66z94v675n7wcux6d2krr68gdjvfn3",
+         "Invalid Bech32m checksum", {115}},
+        // Valid checksum but an invalid scan pubkey
+        {"sp1qqgqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq2qugecjjnjqf7ggq39vl6wexjlm00n66z94v675n7wcux6d2krr68g25havg",
+         "Invalid Silent payments address", {}},
+        // Another network
+        {"tsp1qqthpye3hdcnydp9temp7yduy6uw5h2nw8u9fz677ccrna280qwj3uq60zeqs3zfpj3age62h4ljq2lyawwdecmk8a545yysk4x3tu3skjqm2thu6",
+         "Invalid or unsupported Segwit (Bech32) or Base58 encoding.", {}},
+    };
+    for (const auto& vec : invalid_vectors) {
+        std::string error;
+        std::vector<int> error_locations;
+        const CTxDestination dest{DecodeDestination(vec.address, error, &error_locations)};
+        BOOST_CHECK_MESSAGE(!IsValidDestination(dest), vec.address);
+        BOOST_CHECK_EQUAL(error, vec.expected_error);
+        BOOST_CHECK_EQUAL_COLLECTIONS(error_locations.begin(), error_locations.end(),
+                                      vec.expected_error_locations.begin(), vec.expected_error_locations.end());
+    }
 }
 
 BOOST_AUTO_TEST_SUITE_END()

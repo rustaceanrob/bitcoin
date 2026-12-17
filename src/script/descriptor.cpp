@@ -46,6 +46,7 @@
 #include <tuple>
 #include <unordered_set>
 #include <utility>
+#include <variant>
 #include <vector>
 
 using util::Split;
@@ -2490,6 +2491,10 @@ std::vector<std::unique_ptr<DescriptorImpl>> ParseScript(uint32_t& key_exp_index
         CTxDestination dest = DecodeDestination(std::string(expr.begin(), expr.end()));
         if (!IsValidDestination(dest)) {
             error = "Address is not valid";
+            return {};
+        }
+        if (std::holds_alternative<bip352::SilentPaymentsDestination>(dest)) {
+            error = "Silent payments addresses are not supported";
             return {};
         }
         ret.emplace_back(std::make_unique<AddressDescriptor>(std::move(dest)));

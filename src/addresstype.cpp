@@ -13,6 +13,7 @@
 #include <util/check.h>
 #include <util/hash_type.h>
 
+#include <stdexcept>
 #include <vector>
 
 typedef std::vector<unsigned char> valtype;
@@ -146,6 +147,11 @@ public:
     {
         return CScript() << CScript::EncodeOP_N(id.GetWitnessVersion()) << id.GetWitnessProgram();
     }
+
+    CScript operator()(const bip352::SilentPaymentsDestination& dest) const
+    {
+        throw std::invalid_argument("Silent payments destinations have no fixed scriptPubKey");
+    }
 };
 
 class ValidDestinationVisitor
@@ -159,6 +165,7 @@ public:
     bool operator()(const WitnessV0ScriptHash& dest) const { return true; }
     bool operator()(const WitnessV1Taproot& dest) const { return true; }
     bool operator()(const WitnessUnknown& dest) const { return true; }
+    bool operator()(const bip352::SilentPaymentsDestination& dest) const { return true; }
 };
 } // namespace
 

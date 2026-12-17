@@ -223,6 +223,16 @@ CTxDestination ConsumeTxDestination(FuzzedDataProvider& fuzzed_data_provider) no
                 program = {0, 0};
             }
             tx_destination = WitnessUnknown{fuzzed_data_provider.ConsumeIntegralInRange<unsigned int>(2, 16), program};
+        },
+        [&] {
+            const auto scan_pubkey{ConstructPubKeyBytes(fuzzed_data_provider, ConsumeFixedLengthByteVector(fuzzed_data_provider, CPubKey::COMPRESSED_SIZE), /*compressed=*/true)};
+            const auto spend_pubkey{ConstructPubKeyBytes(fuzzed_data_provider, ConsumeFixedLengthByteVector(fuzzed_data_provider, CPubKey::COMPRESSED_SIZE), /*compressed=*/true)};
+            const auto sp_dest{bip352::SilentPaymentsDestination::From(CPubKey{scan_pubkey}, CPubKey{spend_pubkey})};
+            if (sp_dest) {
+                tx_destination = *sp_dest;
+            } else {
+                tx_destination = CNoDestination{};
+            }
         })};
     Assert(call_size == std::variant_size_v<CTxDestination>);
     return tx_destination;

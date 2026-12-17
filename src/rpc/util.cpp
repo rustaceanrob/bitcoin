@@ -348,6 +348,8 @@ public:
         obj.pushKV("witness_program", HexStr(id.GetWitnessProgram()));
         return obj;
     }
+
+    UniValue operator()(const bip352::SilentPaymentsDestination& dest) const { return UniValue(UniValue::VOBJ); }
 };
 
 UniValue DescribeAddress(const CTxDestination& dest)

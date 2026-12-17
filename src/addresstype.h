@@ -6,6 +6,7 @@
 #define BITCOIN_ADDRESSTYPE_H
 
 #include <attributes.h>
+#include <common/bip352.h>
 #include <pubkey.h>
 #include <script/script.h>
 #include <uint256.h>
@@ -137,9 +138,10 @@ struct PayToAnchor : public WitnessUnknown
  *  * WitnessV1Taproot: TxoutType::WITNESS_V1_TAPROOT destination (P2TR address)
  *  * PayToAnchor: TxoutType::ANCHOR destination (P2A address)
  *  * WitnessUnknown: TxoutType::WITNESS_UNKNOWN destination (P2W??? address)
+ *  * bip352::SilentPaymentsDestination: BIP352 silent payments address, no fixed scriptPubKey
  *  A CTxDestination is the internal data type encoded in a bitcoin address
  */
-using CTxDestination = std::variant<CNoDestination, PubKeyDestination, PKHash, ScriptHash, WitnessV0ScriptHash, WitnessV0KeyHash, WitnessV1Taproot, PayToAnchor, WitnessUnknown>;
+using CTxDestination = std::variant<CNoDestination, PubKeyDestination, PKHash, ScriptHash, WitnessV0ScriptHash, WitnessV0KeyHash, WitnessV1Taproot, PayToAnchor, WitnessUnknown, bip352::SilentPaymentsDestination>;
 
 /** Check whether a CTxDestination corresponds to one with an address. */
 bool IsValidDestination(const CTxDestination& dest);
@@ -159,7 +161,9 @@ bool ExtractDestination(const CScript& scriptPubKey, CTxDestination& addressRet)
 /**
  * Generate a Bitcoin scriptPubKey for the given CTxDestination. Returns a P2PKH
  * script for a CKeyID destination, a P2SH script for a CScriptID, and an empty
- * script for CNoDestination.
+ * script for CNoDestination. Throws std::invalid_argument for a
+ * bip352::SilentPaymentsDestination, whose scriptPubKey depends on the inputs of
+ * the paying transaction.
  */
 CScript GetScriptForDestination(const CTxDestination& dest);
 

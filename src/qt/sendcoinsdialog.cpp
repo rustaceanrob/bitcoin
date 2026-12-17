@@ -38,6 +38,7 @@
 #include <fstream>
 #include <memory>
 #include <optional>
+#include <variant>
 
 using common::PSBTError;
 using wallet::CCoinControl;
@@ -958,7 +959,7 @@ void SendCoinsDialog::coinControlChangeEdited(const QString& text)
         {
             ui->labelCoinControlChangeLabel->setText("");
         }
-        else if (!IsValidDestination(dest)) // Invalid address
+        else if (!IsValidDestination(dest) || std::holds_alternative<bip352::SilentPaymentsDestination>(dest)) // Invalid address
         {
             ui->labelCoinControlChangeLabel->setText(tr("Warning: Invalid Bitcoin address"));
         }

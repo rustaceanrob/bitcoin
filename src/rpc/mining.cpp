@@ -76,6 +76,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 using interfaces::BlockRef;
@@ -316,7 +317,7 @@ static RPCMethod generatetoaddress()
     const uint64_t max_tries{self.Arg<uint64_t>("maxtries")};
 
     CTxDestination destination = DecodeDestination(request.params[1].get_str());
-    if (!IsValidDestination(destination)) {
+    if (!IsValidDestination(destination) || std::holds_alternative<bip352::SilentPaymentsDestination>(destination)) {
         throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Error: Invalid address");
     }
 
@@ -366,7 +367,7 @@ static RPCMethod generateblock()
 
     if (!getScriptFromDescriptor(address_or_descriptor, coinbase_output_script, error)) {
         const auto destination = DecodeDestination(address_or_descriptor);
-        if (!IsValidDestination(destination)) {
+        if (!IsValidDestination(destination) || std::holds_alternative<bip352::SilentPaymentsDestination>(destination)) {
             throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Error: Invalid address or descriptor");
         }
 

@@ -1094,6 +1094,11 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
     // Static vsize overhead + outputs vsize. 4 nVersion, 4 nLocktime, 1 input count, 1 witness overhead (dummy, flag, stack size)
     coin_selection_params.tx_noinputs_size = 10 + GetSizeOfCompactSize(vecSend.size()); // bytes for output count
 
+    if (std::ranges::any_of(vecSend, [](const auto& r) { return std::holds_alternative<bip352::SilentPaymentsDestination>(r.dest); }) ||
+        std::holds_alternative<bip352::SilentPaymentsDestination>(coin_control.destChange)) {
+        return util::Error{_("Silent payments are not supported")};
+    }
+
     CAmount recipients_sum = 0;
     const OutputType change_type = wallet.TransactionChangeType(coin_control.m_change_type ? *coin_control.m_change_type : wallet.m_default_change_type, vecSend);
     ReserveDestination reservedest(&wallet, change_type);

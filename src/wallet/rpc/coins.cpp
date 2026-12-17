@@ -28,7 +28,7 @@ static CAmount GetReceived(const CWallet& wallet, const UniValue& params, bool b
     } else {
         // Get the address
         CTxDestination dest = DecodeDestination(params[0].get_str());
-        if (!IsValidDestination(dest)) {
+        if (!IsValidDestination(dest) || std::holds_alternative<bip352::SilentPaymentsDestination>(dest)) {
             throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid Bitcoin address");
         }
         addresses.emplace_back(dest);
