@@ -12,7 +12,6 @@
 #include <uint256.h>
 #include <util/check.h>
 #include <util/hash_type.h>
-#include <util/overloaded.h>
 
 #include <vector>
 
@@ -96,30 +95,10 @@ Destination Destination::FromScript(const CScript& script)
     AssertUnreachable();
 }
 
-// Temporary shim over Destination::FromScript, removed once all callers are migrated.
-bool ExtractDestination(const CScript& scriptPubKey, CTxDestination& addressRet)
-{
-    return Destination::FromScript(scriptPubKey).Visit(util::Overloaded{
-        [&](const StandardScript& address) { addressRet = address.Visit([](const auto& kind) -> CTxDestination { return kind; }); return true; },
-        [&](const PubKeyDestination& pubkey) { addressRet = pubkey; return false; },
-        [&](const auto& other) { addressRet = CNoDestination(other.GetScript()); return false; },
-    });
-}
-
 namespace {
 class CScriptVisitor
 {
 public:
-    CScript operator()(const CNoDestination& dest) const
-    {
-        return dest.GetScript();
-    }
-
-    CScript operator()(const PubKeyDestination& dest) const
-    {
-        return CScript() << ToByteVector(dest.GetPubKey()) << OP_CHECKSIG;
-    }
-
     CScript operator()(const PKHash& keyID) const
     {
         return CScript() << OP_DUP << OP_HASH160 << ToByteVector(keyID) << OP_EQUALVERIFY << OP_CHECKSIG;
@@ -150,28 +129,7 @@ public:
         return CScript() << CScript::EncodeOP_N(id.GetWitnessVersion()) << id.GetWitnessProgram();
     }
 };
-class ValidDestinationVisitor
-{
-public:
-    bool operator()(const CNoDestination& dest) const { return false; }
-    bool operator()(const PubKeyDestination& dest) const { return false; }
-    bool operator()(const PKHash& dest) const { return true; }
-    bool operator()(const ScriptHash& dest) const { return true; }
-    bool operator()(const WitnessV0KeyHash& dest) const { return true; }
-    bool operator()(const WitnessV0ScriptHash& dest) const { return true; }
-    bool operator()(const WitnessV1Taproot& dest) const { return true; }
-    bool operator()(const WitnessUnknown& dest) const { return true; }
-};
 } // namespace
-
-CScript GetScriptForDestination(const CTxDestination& dest)
-{
-    return std::visit(CScriptVisitor(), dest);
-}
-
-bool IsValidDestination(const CTxDestination& dest) {
-    return std::visit(ValidDestinationVisitor(), dest);
-}
 
 CScript StandardScript::GetScript() const
 {

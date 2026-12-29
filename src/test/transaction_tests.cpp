@@ -991,15 +991,16 @@ static bool SpendsWitnessProg(const CScript& script_pubkey, const CScript& scrip
     return ::SpendsNonAnchorWitnessProg(tx_spend, coins);
 }
 
-// The spends_witness_prog_* cases below cover each CTxDestination type except CNoDestination.
+// The spends_witness_prog_* cases below cover each StandardScript kind and PubKeyDestination.
 // If this fails, a destination type was added or removed: update the cases.
-static_assert(std::variant_size_v<CTxDestination> == 9);
+static_assert(std::variant_size_v<StandardScript::Kind> == 7);
+static_assert(std::variant_size_v<Destination::Kind> == 5);
 
 BOOST_AUTO_TEST_CASE(spends_witness_prog_p2pk)
 {
     const CPubKey pubkey{GenerateRandomKey().GetPubKey()};
     std::vector<std::vector<uint8_t>> sol_dummy;
-    const CScript p2pk{GetScriptForDestination(PubKeyDestination{pubkey})};
+    const CScript p2pk{GetScriptForRawPubKey(pubkey)};
     BOOST_CHECK_EQUAL(Solver(p2pk, sol_dummy), TxoutType::PUBKEY);
     BOOST_CHECK(!SpendsWitnessProg(p2pk));
 }

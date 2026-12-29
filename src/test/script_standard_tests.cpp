@@ -21,12 +21,6 @@ using namespace util::hex_literals;
 
 BOOST_FIXTURE_TEST_SUITE(script_standard_tests, BasicTestingSetup)
 
-BOOST_AUTO_TEST_CASE(dest_default_is_no_dest)
-{
-    CTxDestination dest;
-    BOOST_CHECK(!IsValidDestination(dest));
-}
-
 BOOST_AUTO_TEST_CASE(script_standard_Solver_success)
 {
     CKey keys[3];
@@ -223,85 +217,78 @@ BOOST_AUTO_TEST_CASE(script_standard_Solver_failure)
     BOOST_CHECK_EQUAL(Solver(s, solutions), TxoutType::WITNESS_UNKNOWN);
 }
 
-BOOST_AUTO_TEST_CASE(script_standard_ExtractDestination)
+BOOST_AUTO_TEST_CASE(script_standard_Destination_FromScript)
 {
     CKey key = GenerateRandomKey();
     CPubKey pubkey = key.GetPubKey();
 
     CScript s;
-    CTxDestination address;
 
     // TxoutType::PUBKEY
     s.clear();
     s << ToByteVector(pubkey) << OP_CHECKSIG;
-    BOOST_CHECK(!ExtractDestination(s, address));
-    BOOST_CHECK_EQUAL(std::get<PubKeyDestination>(address), PubKeyDestination(pubkey));
+    BOOST_CHECK(!StandardScript::FromScript(s));
+    BOOST_CHECK_EQUAL(Destination::FromScript(s), Destination(PubKeyDestination(pubkey)));
 
     // TxoutType::PUBKEYHASH
     s.clear();
     s << OP_DUP << OP_HASH160 << ToByteVector(pubkey.GetID()) << OP_EQUALVERIFY << OP_CHECKSIG;
-    BOOST_CHECK(ExtractDestination(s, address));
-    BOOST_CHECK_EQUAL(std::get<PKHash>(address), PKHash(pubkey));
+    BOOST_CHECK_EQUAL(StandardScript::FromScript(s).value(), StandardScript(PKHash(pubkey)));
 
     // TxoutType::SCRIPTHASH
     CScript redeemScript(s); // initialize with leftover P2PKH script
     s.clear();
     s << OP_HASH160 << ToByteVector(CScriptID(redeemScript)) << OP_EQUAL;
-    BOOST_CHECK(ExtractDestination(s, address));
-    BOOST_CHECK_EQUAL(std::get<ScriptHash>(address), ScriptHash(redeemScript));
+    BOOST_CHECK_EQUAL(StandardScript::FromScript(s).value(), StandardScript(ScriptHash(redeemScript)));
 
     // TxoutType::MULTISIG
     s.clear();
     s << OP_1 << ToByteVector(pubkey) << OP_1 << OP_CHECKMULTISIG;
-    BOOST_CHECK(!ExtractDestination(s, address));
+    BOOST_CHECK(!StandardScript::FromScript(s));
+    BOOST_CHECK_EQUAL(Destination::FromScript(s), Destination(BareMultisig(s)));
 
     // TxoutType::NULL_DATA
     s.clear();
     s << OP_RETURN << std::vector<unsigned char>({75});
-    BOOST_CHECK(!ExtractDestination(s, address));
+    BOOST_CHECK(!StandardScript::FromScript(s));
+    BOOST_CHECK_EQUAL(Destination::FromScript(s), Destination(DataCarrier(s)));
 
     // TxoutType::WITNESS_V0_KEYHASH
     s.clear();
     s << OP_0 << ToByteVector(pubkey.GetID());
-    BOOST_CHECK(ExtractDestination(s, address));
     WitnessV0KeyHash keyhash;
     CHash160().Write(pubkey).Finalize(keyhash);
-    BOOST_CHECK_EQUAL(std::get<WitnessV0KeyHash>(address), keyhash);
+    BOOST_CHECK_EQUAL(StandardScript::FromScript(s).value(), StandardScript(keyhash));
 
     // TxoutType::WITNESS_V0_SCRIPTHASH
     s.clear();
     WitnessV0ScriptHash scripthash;
     CSHA256().Write(redeemScript.data(), redeemScript.size()).Finalize(scripthash.begin());
     s << OP_0 << ToByteVector(scripthash);
-    BOOST_CHECK(ExtractDestination(s, address));
-    BOOST_CHECK_EQUAL(std::get<WitnessV0ScriptHash>(address), scripthash);
+    BOOST_CHECK_EQUAL(StandardScript::FromScript(s).value(), StandardScript(scripthash));
 
     // TxoutType::WITNESS_V1_TAPROOT
     s.clear();
     auto xpk = XOnlyPubKey(pubkey);
     s << OP_1 << ToByteVector(xpk);
-    BOOST_CHECK(ExtractDestination(s, address));
-    BOOST_CHECK_EQUAL(std::get<WitnessV1Taproot>(address), WitnessV1Taproot(xpk));
+    BOOST_CHECK_EQUAL(StandardScript::FromScript(s).value(), StandardScript(WitnessV1Taproot(xpk)));
 
     // TxoutType::ANCHOR
     s.clear();
     s << OP_1 << ANCHOR_BYTES;
-    BOOST_CHECK(ExtractDestination(s, address));
-    BOOST_CHECK_EQUAL(std::get<PayToAnchor>(address), PayToAnchor());
+    BOOST_CHECK_EQUAL(StandardScript::FromScript(s).value(), StandardScript(PayToAnchor()));
 
     // TxoutType::WITNESS_UNKNOWN with unknown version
     // -> segwit version 1 with an undefined program size (33 bytes in this test case)
     s.clear();
     s << OP_1 << ToByteVector(pubkey);
-    BOOST_CHECK(ExtractDestination(s, address));
     WitnessUnknown unk_v1{1, ToByteVector(pubkey)};
-    BOOST_CHECK_EQUAL(std::get<WitnessUnknown>(address), unk_v1);
+    BOOST_CHECK_EQUAL(StandardScript::FromScript(s).value(), StandardScript(unk_v1));
     s.clear();
     // -> segwit versions 2+ are not specified yet
     s << OP_2 << ToByteVector(xpk);
-    BOOST_CHECK(ExtractDestination(s, address));
     WitnessUnknown unk_v2{2, ToByteVector(xpk)};
-    BOOST_CHECK_EQUAL(std::get<WitnessUnknown>(address), unk_v2);
+    BOOST_CHECK_EQUAL(StandardScript::FromScript(s).value(), StandardScript(unk_v2));
 }
 
 BOOST_AUTO_TEST_CASE(script_standard_GetScriptFor_)
@@ -326,11 +313,6 @@ BOOST_AUTO_TEST_CASE(script_standard_GetScriptFor_)
     expected.clear();
     expected << OP_HASH160 << ToByteVector(CScriptID(redeemScript)) << OP_EQUAL;
     result = GetScriptForDestination(ScriptHash(redeemScript));
-    BOOST_CHECK_EQUAL(result, expected);
-
-    // CNoDestination
-    expected.clear();
-    result = GetScriptForDestination(CNoDestination());
     BOOST_CHECK_EQUAL(result, expected);
 
     // GetScriptForRawPubKey
