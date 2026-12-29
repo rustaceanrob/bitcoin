@@ -97,10 +97,11 @@ static UniValue ListReceived(const CWallet& wallet, const UniValue& params, cons
 
     std::optional<CTxDestination> filtered_address{std::nullopt};
     if (!by_label && !params[3].isNull() && !params[3].get_str().empty()) {
-        if (!IsValidDestinationString(params[3].get_str())) {
+        const auto address = StandardScript::FromString(params[3].get_str());
+        if (!address) {
             throw JSONRPCError(RPC_WALLET_ERROR, "address_filter parameter was invalid");
         }
-        filtered_address = DecodeDestination(params[3].get_str());
+        filtered_address = *address;
     }
 
     // Tally

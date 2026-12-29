@@ -25,7 +25,6 @@ BOOST_AUTO_TEST_CASE(key_io_valid_parse)
 {
     UniValue tests = read_json(json_tests::key_io_valid);
     CKey privkey;
-    CTxDestination destination;
     SelectParams(ChainType::MAIN);
 
     for (unsigned int idx = 0; idx < tests.size(); idx++) {
@@ -50,14 +49,12 @@ BOOST_AUTO_TEST_CASE(key_io_valid_parse)
             BOOST_CHECK_MESSAGE(std::ranges::equal(privkey, exp_payload), "key mismatch:" + strTest);
 
             // Private key must be invalid public key
-            destination = DecodeDestination(exp_base58string);
-            BOOST_CHECK_MESSAGE(!IsValidDestination(destination), "IsValid privkey as pubkey:" + strTest);
+            BOOST_CHECK_MESSAGE(!StandardScript::FromString(exp_base58string), "IsValid privkey as pubkey:" + strTest);
         } else {
             // Must be valid public key
-            destination = DecodeDestination(exp_base58string);
-            CScript script = GetScriptForDestination(destination);
-            BOOST_CHECK_MESSAGE(IsValidDestination(destination), "!IsValid:" + strTest);
-            BOOST_CHECK_EQUAL(HexStr(script), HexStr(exp_payload));
+            const auto destination = StandardScript::FromString(exp_base58string);
+            BOOST_REQUIRE_MESSAGE(destination, "!IsValid:" + strTest);
+            BOOST_CHECK_EQUAL(HexStr(GetScriptForDestination(*destination)), HexStr(exp_payload));
 
             // Try flipped case version
             for (char& c : exp_base58string) {
@@ -67,11 +64,10 @@ BOOST_AUTO_TEST_CASE(key_io_valid_parse)
                     c = (c - 'A') + 'a';
                 }
             }
-            destination = DecodeDestination(exp_base58string);
-            BOOST_CHECK_MESSAGE(IsValidDestination(destination) == try_case_flip, "!IsValid case flipped:" + strTest);
-            if (IsValidDestination(destination)) {
-                script = GetScriptForDestination(destination);
-                BOOST_CHECK_EQUAL(HexStr(script), HexStr(exp_payload));
+            const auto flipped = StandardScript::FromString(exp_base58string);
+            BOOST_CHECK_MESSAGE(flipped.has_value() == try_case_flip, "!IsValid case flipped:" + strTest);
+            if (flipped) {
+                BOOST_CHECK_EQUAL(HexStr(GetScriptForDestination(*flipped)), HexStr(exp_payload));
             }
 
             // Public key must be invalid private key
@@ -124,7 +120,6 @@ BOOST_AUTO_TEST_CASE(key_io_invalid)
 {
     UniValue tests = read_json(json_tests::key_io_invalid); // Negative testcases
     CKey privkey;
-    CTxDestination destination;
 
     for (unsigned int idx = 0; idx < tests.size(); idx++) {
         const UniValue& test = tests[idx];
@@ -139,8 +134,7 @@ BOOST_AUTO_TEST_CASE(key_io_invalid)
         // must be invalid as public and as private key
         for (const auto& chain : {ChainType::MAIN, ChainType::TESTNET, ChainType::SIGNET, ChainType::REGTEST}) {
             SelectParams(chain);
-            destination = DecodeDestination(exp_base58string);
-            BOOST_CHECK_MESSAGE(!IsValidDestination(destination), "IsValid pubkey in mainnet:" + strTest);
+            BOOST_CHECK_MESSAGE(!StandardScript::FromString(exp_base58string), "IsValid pubkey in mainnet:" + strTest);
             privkey = DecodeSecret(exp_base58string);
             BOOST_CHECK_MESSAGE(!privkey.IsValid(), "IsValid privkey in mainnet:" + strTest);
         }

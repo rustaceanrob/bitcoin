@@ -105,10 +105,10 @@ QString TransactionDesc::toHTML(interfaces::Node& node, interfaces::Wallet& wall
         if (nNet > 0)
         {
             // Credit
-            CTxDestination address = DecodeDestination(rec->address);
-            if (IsValidDestination(address)) {
+            const auto address = StandardScript::FromString(rec->address);
+            if (address) {
                 std::string name;
-                if (wallet.getAddress(address, &name, /*purpose=*/nullptr))
+                if (wallet.getAddress(*address, &name, /*purpose=*/nullptr))
                 {
                     strHTML += "<b>" + tr("From") + ":</b> " + tr("unknown") + "<br>";
                     strHTML += "<b>" + tr("To") + ":</b> ";
@@ -131,10 +131,10 @@ QString TransactionDesc::toHTML(interfaces::Node& node, interfaces::Wallet& wall
         // Online transaction
         std::string strAddress = *wtx.comment_to;
         strHTML += "<b>" + tr("To") + ":</b> ";
-        CTxDestination dest = DecodeDestination(strAddress);
+        const auto dest = StandardScript::FromString(strAddress);
         std::string name;
-        if (wallet.getAddress(
-                dest, &name, /*purpose=*/nullptr) && !name.empty())
+        if (dest && wallet.getAddress(
+                *dest, &name, /*purpose=*/nullptr) && !name.empty())
             strHTML += GUIUtil::HtmlEscape(name) + " ";
         strHTML += GUIUtil::HtmlEscape(strAddress) + "<br>";
     }

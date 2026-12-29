@@ -541,13 +541,13 @@ CreatedTransactionResult FundTransaction(CWallet& wallet, const CMutableTransact
         }
 
         if (const UniValue* change_address = GetOptionWithAlias(options, "change_address", "changeAddress")) {
-            CTxDestination dest{DecodeDestination(change_address->get_str())};
+            const auto dest{StandardScript::FromString(change_address->get_str())};
 
-            if (!IsValidDestination(dest)) {
+            if (!dest) {
                 throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Change address must be a valid bitcoin address");
             }
 
-            coinControl.destChange = dest;
+            coinControl.destChange = *dest;
         }
 
         if (const UniValue* change_position_option = GetOptionWithAlias(options, "change_position", "changePosition")) {
@@ -1427,7 +1427,11 @@ RPCMethod sendall()
                     recipient_key_value_pairs.push_back(std::move(rkvp));
                     // Store the decoded destination, so it matches the outputs below
                     // also when the address was given in another case (e.g. uppercase bech32)
-                    addresses_without_amount.insert(DecodeDestination(recipient.get_str()));
+                    const auto dest = StandardScript::FromString(recipient.get_str());
+                    if (!dest) {
+                        throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, std::string("Invalid Bitcoin address: ") + recipient.get_str());
+                    }
+                    addresses_without_amount.insert(*dest);
                 } else {
                     recipient_key_value_pairs.push_back(recipient);
                 }

@@ -27,11 +27,11 @@ static CAmount GetReceived(const CWallet& wallet, const UniValue& params, bool b
         if (addresses.empty()) throw JSONRPCError(RPC_WALLET_ERROR, "Label not found in wallet");
     } else {
         // Get the address
-        CTxDestination dest = DecodeDestination(params[0].get_str());
-        if (!IsValidDestination(dest)) {
+        const auto dest = StandardScript::FromString(params[0].get_str());
+        if (!dest) {
             throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid Bitcoin address");
         }
-        addresses.emplace_back(dest);
+        addresses.emplace_back(*dest);
     }
 
     // Filter by own scripts only
@@ -548,11 +548,11 @@ RPCMethod listunspent()
         UniValue inputs = request.params[2].get_array();
         for (unsigned int idx = 0; idx < inputs.size(); idx++) {
             const UniValue& input = inputs[idx];
-            CTxDestination dest = DecodeDestination(input.get_str());
-            if (!IsValidDestination(dest)) {
+            const auto dest = StandardScript::FromString(input.get_str());
+            if (!dest) {
                 throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, std::string("Invalid Bitcoin address: ") + input.get_str());
             }
-            if (!destinations.insert(dest).second) {
+            if (!destinations.insert(*dest).second) {
                 throw JSONRPCError(RPC_INVALID_PARAMETER, std::string("Invalid parameter, duplicated address: ") + input.get_str());
             }
         }

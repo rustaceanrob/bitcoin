@@ -243,7 +243,11 @@ bool AddressTableModel::setData(const QModelIndex &index, const QVariant &value,
 
     if(role == Qt::EditRole)
     {
-        CTxDestination curAddress = DecodeDestination(rec->address.toStdString());
+        const auto curAddress = StandardScript::FromString(rec->address.toStdString());
+        if (!curAddress) {
+            editStatus = INVALID_ADDRESS;
+            return false;
+        }
         if(index.column() == Label)
         {
             // Do nothing, if old label == new label
@@ -252,17 +256,17 @@ bool AddressTableModel::setData(const QModelIndex &index, const QVariant &value,
                 editStatus = NO_CHANGES;
                 return false;
             }
-            walletModel->wallet().setAddressBook(curAddress, value.toString().toStdString(), purpose);
+            walletModel->wallet().setAddressBook(*curAddress, value.toString().toStdString(), purpose);
         } else if(index.column() == Address) {
-            CTxDestination newAddress = DecodeDestination(value.toString().toStdString());
+            const auto newAddress = StandardScript::FromString(value.toString().toStdString());
             // Refuse to set invalid address, set error status and return false
-            if(std::get_if<CNoDestination>(&newAddress))
+            if (!newAddress)
             {
                 editStatus = INVALID_ADDRESS;
                 return false;
             }
             // Do nothing, if old address == new address
-            else if(newAddress == curAddress)
+            else if(*newAddress == *curAddress)
             {
                 editStatus = NO_CHANGES;
                 return false;
@@ -270,7 +274,7 @@ bool AddressTableModel::setData(const QModelIndex &index, const QVariant &value,
             // Check for duplicate addresses to prevent accidental deletion of addresses, if you try
             // to paste an existing address over another address (with a different label)
             if (walletModel->wallet().getAddress(
-                    newAddress, /*name=*/nullptr, /*purpose=*/ nullptr))
+                    *newAddress, /*name=*/nullptr, /*purpose=*/ nullptr))
             {
                 editStatus = DUPLICATE_ADDRESS;
                 return false;
@@ -279,9 +283,9 @@ bool AddressTableModel::setData(const QModelIndex &index, const QVariant &value,
             else if(rec->type == AddressTableEntry::Sending)
             {
                 // Remove old entry
-                walletModel->wallet().delAddressBook(curAddress);
+                walletModel->wallet().delAddressBook(*curAddress);
                 // Add new entry with new address
-                walletModel->wallet().setAddressBook(newAddress, value.toString().toStdString(), purpose);
+                walletModel->wallet().setAddressBook(*newAddress, value.toString().toStdString(), purpose);
             }
         }
         return true;
@@ -348,7 +352,8 @@ QString AddressTableModel::addRow(const QString &type, const QString &label, con
 
     if(type == Send)
     {
-        if(!walletModel->validateAddress(address))
+        const auto dest = StandardScript::FromString(strAddress);
+        if (!dest)
         {
             editStatus = INVALID_ADDRESS;
             return QString();
@@ -356,7 +361,7 @@ QString AddressTableModel::addRow(const QString &type, const QString &label, con
         // Check for duplicate addresses
         {
             if (walletModel->wallet().getAddress(
-                    DecodeDestination(strAddress), /*name=*/nullptr, /*purpose=*/nullptr))
+                    *dest, /*name=*/nullptr, /*purpose=*/nullptr))
             {
                 editStatus = DUPLICATE_ADDRESS;
                 return QString();
@@ -364,7 +369,7 @@ QString AddressTableModel::addRow(const QString &type, const QString &label, con
         }
 
         // Add entry
-        walletModel->wallet().setAddressBook(DecodeDestination(strAddress), strLabel, wallet::AddressPurpose::SEND);
+        walletModel->wallet().setAddressBook(*dest, strLabel, wallet::AddressPurpose::SEND);
     }
     else if(type == Receive)
     {
@@ -403,7 +408,9 @@ bool AddressTableModel::removeRows(int row, int count, const QModelIndex &parent
         // Also refuse to remove receiving addresses.
         return false;
     }
-    walletModel->wallet().delAddressBook(DecodeDestination(rec->address.toStdString()));
+    const auto dest = StandardScript::FromString(rec->address.toStdString());
+    if (!dest) return false;
+    walletModel->wallet().delAddressBook(*dest);
     return true;
 }
 
@@ -428,8 +435,8 @@ std::optional<wallet::AddressPurpose> AddressTableModel::purposeForAddress(const
 bool AddressTableModel::getAddressData(const QString &address,
         std::string* name,
         wallet::AddressPurpose* purpose) const {
-    CTxDestination destination = DecodeDestination(address.toStdString());
-    return walletModel->wallet().getAddress(destination, name, purpose);
+    const auto destination = StandardScript::FromString(address.toStdString());
+    return destination && walletModel->wallet().getAddress(*destination, name, purpose);
 }
 
 int AddressTableModel::lookupAddress(const QString &address) const

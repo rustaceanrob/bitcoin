@@ -184,7 +184,8 @@ FUZZ_TARGET(key, .init = initialize_key)
         assert(script_for_destination.size() == 25);
 
         const std::string destination_address = EncodeDestination(tx_destination);
-        assert(DecodeDestination(destination_address) == tx_destination);
+        const auto decoded = StandardScript::FromString(destination_address);
+        assert(decoded && CTxDestination{*decoded} == tx_destination);
 
         CKeyID key_id = pubkey.GetID();
         assert(!key_id.IsNull());

@@ -130,16 +130,16 @@ std::vector<std::pair<CTxDestination, CAmount>> ParseOutputs(const UniValue& out
             CAmount amount{0};
             parsed_outputs.emplace_back(destination, amount);
         } else {
-            CTxDestination destination{DecodeDestination(name_)};
+            const auto destination{StandardScript::FromString(name_)};
             CAmount amount{AmountFromValue(value)};
-            if (!IsValidDestination(destination)) {
+            if (!destination) {
                 throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, std::string("Invalid Bitcoin address: ") + name_);
             }
 
-            if (!destinations.insert(destination).second) {
+            if (!destinations.insert(*destination).second) {
                 throw JSONRPCError(RPC_INVALID_PARAMETER, std::string("Invalid parameter, duplicated address: ") + name_);
             }
-            parsed_outputs.emplace_back(destination, amount);
+            parsed_outputs.emplace_back(*destination, amount);
         }
     }
     return parsed_outputs;

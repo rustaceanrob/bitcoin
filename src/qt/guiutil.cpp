@@ -124,7 +124,7 @@ static std::string DummyAddress(const CChainParams &params)
     } // no default case, so the compiler can warn about missing cases
     assert(!addr.empty());
 
-    if (Assume(!IsValidDestinationString(addr))) return addr;
+    if (Assume(!StandardScript::FromString(addr).has_value())) return addr;
     return {};
 }
 
@@ -240,8 +240,9 @@ QString formatBitcoinURI(const SendCoinsRecipient &info)
 
 bool isDust(interfaces::Node& node, const QString& address, const CAmount& amount)
 {
-    CTxDestination dest = DecodeDestination(address.toStdString());
-    CScript script = GetScriptForDestination(dest);
+    const auto dest = StandardScript::FromString(address.toStdString());
+    if (!dest) return false;
+    CScript script = GetScriptForDestination(*dest);
     CTxOut txOut(amount, script);
     return IsDust(txOut, node.getDustRelayFee());
 }

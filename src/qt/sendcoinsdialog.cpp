@@ -952,19 +952,19 @@ void SendCoinsDialog::coinControlChangeEdited(const QString& text)
         m_coin_control->destChange = CNoDestination();
         ui->labelCoinControlChangeLabel->setStyleSheet("QLabel{color:red;}");
 
-        const CTxDestination dest = DecodeDestination(text.toStdString());
+        const auto dest = StandardScript::FromString(text.toStdString());
 
         if (text.isEmpty()) // Nothing entered
         {
             ui->labelCoinControlChangeLabel->setText("");
         }
-        else if (!IsValidDestination(dest)) // Invalid address
+        else if (!dest) // Invalid address
         {
             ui->labelCoinControlChangeLabel->setText(tr("Warning: Invalid Bitcoin address"));
         }
         else // Valid address
         {
-            if (!model->wallet().isSpendable(dest)) {
+            if (!model->wallet().isSpendable(*dest)) {
                 ui->labelCoinControlChangeLabel->setText(tr("Warning: Unknown change address"));
 
                 // confirmation dialog
@@ -972,7 +972,7 @@ void SendCoinsDialog::coinControlChangeEdited(const QString& text)
                     QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
 
                 if(btnRetVal == QMessageBox::Yes)
-                    m_coin_control->destChange = dest;
+                    m_coin_control->destChange = *dest;
                 else
                 {
                     ui->lineEditCoinControlChange->setText("");
@@ -991,7 +991,7 @@ void SendCoinsDialog::coinControlChangeEdited(const QString& text)
                 else
                     ui->labelCoinControlChangeLabel->setText(tr("(no label)"));
 
-                m_coin_control->destChange = dest;
+                m_coin_control->destChange = *dest;
             }
         }
     }

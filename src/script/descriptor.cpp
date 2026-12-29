@@ -2487,12 +2487,12 @@ std::vector<std::unique_ptr<DescriptorImpl>> ParseScript(uint32_t& key_exp_index
         return {};
     }
     if (ctx == ParseScriptContext::TOP && Func("addr", expr)) {
-        CTxDestination dest = DecodeDestination(std::string(expr.begin(), expr.end()));
-        if (!IsValidDestination(dest)) {
+        const auto dest = StandardScript::FromString(std::string(expr.begin(), expr.end()));
+        if (!dest) {
             error = "Address is not valid";
             return {};
         }
-        ret.emplace_back(std::make_unique<AddressDescriptor>(std::move(dest)));
+        ret.emplace_back(std::make_unique<AddressDescriptor>(std::move(*dest)));
         return ret;
     } else if (Func("addr", expr)) {
         error = "Can only have addr() at top level";

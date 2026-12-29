@@ -89,7 +89,7 @@ QValidator::State BitcoinAddressCheckValidator::validate(QString &input, int &po
 {
     Q_UNUSED(pos);
     // Validate the passed Bitcoin address
-    if (IsValidDestinationString(input.toStdString())) {
+    if (StandardScript::FromString(input.toStdString()).has_value()) {
         return QValidator::Acceptable;
     }
 

@@ -136,17 +136,17 @@ RPCMethod setlabel()
 
     LOCK(pwallet->cs_wallet);
 
-    CTxDestination dest = DecodeDestination(request.params[0].get_str());
-    if (!IsValidDestination(dest)) {
+    const auto dest = StandardScript::FromString(request.params[0].get_str());
+    if (!dest) {
         throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid Bitcoin address");
     }
 
     const std::string label{LabelFromValue(request.params[1])};
 
-    if (pwallet->IsMine(dest)) {
-        pwallet->SetAddressBook(dest, label, AddressPurpose::RECEIVE);
+    if (pwallet->IsMine(*dest)) {
+        pwallet->SetAddressBook(*dest, label, AddressPurpose::RECEIVE);
     } else {
-        pwallet->SetAddressBook(dest, label, AddressPurpose::SEND);
+        pwallet->SetAddressBook(*dest, label, AddressPurpose::SEND);
     }
 
     return UniValue::VNULL;
@@ -474,16 +474,15 @@ RPCMethod getaddressinfo()
 
     LOCK(pwallet->cs_wallet);
 
-    std::string error_msg;
-    CTxDestination dest = DecodeDestination(request.params[0].get_str(), error_msg);
+    const auto op_dest = StandardScript::FromString(request.params[0].get_str());
 
     // Make sure the destination is valid
-    if (!IsValidDestination(dest)) {
+    if (!op_dest) {
         // Set generic error message in case 'DecodeDestination' didn't set it
-        if (error_msg.empty()) error_msg = "Invalid address";
-
-        throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, error_msg);
+        const std::string& error_msg{op_dest.error().message};
+        throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, error_msg.empty() ? "Invalid address" : error_msg);
     }
+    const StandardScript& dest = *op_dest;
 
     UniValue ret(UniValue::VOBJ);
 
@@ -702,14 +701,14 @@ RPCMethod walletdisplayaddress()
 
             LOCK(pwallet->cs_wallet);
 
-            CTxDestination dest = DecodeDestination(request.params[0].get_str());
+            const auto dest = StandardScript::FromString(request.params[0].get_str());
 
             // Make sure the destination is valid
-            if (!IsValidDestination(dest)) {
+            if (!dest) {
                 throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Invalid address");
             }
 
-            util::Result<void> res = pwallet->DisplayAddress(dest);
+            util::Result<void> res = pwallet->DisplayAddress(*dest);
             if (!res) throw JSONRPCError(RPC_MISC_ERROR, util::ErrorString(res).original);
 
             UniValue result(UniValue::VOBJ);

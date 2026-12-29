@@ -219,10 +219,16 @@ public:
     /** Recover the address a scriptPubKey pays to. Fails for P2PK, bare multisig, null data and nonstandard scripts. */
     static util::Expected<StandardScript, AddressError> FromScript(const CScript& script);
 
+    /** Decode an address string. Defined in key_io.cpp. */
+    static util::Expected<StandardScript, AddressError> FromString(const std::string& str);
+
     CScript GetScript() const;
 
     template <typename T>
     const T* GetIf() const LIFETIMEBOUND { return std::get_if<T>(&m_kind); }
+
+    // Temporary shim for callers that still take a CTxDestination, removed once all callers are migrated.
+    operator CTxDestination() const { return std::visit([](const auto& kind) -> CTxDestination { return kind; }, m_kind); }
 
     template <typename Visitor>
     decltype(auto) Visit(Visitor&& visitor) const { return std::visit(std::forward<Visitor>(visitor), m_kind); }
