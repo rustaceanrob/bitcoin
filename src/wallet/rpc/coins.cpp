@@ -20,7 +20,7 @@
 namespace wallet {
 static CAmount GetReceived(const CWallet& wallet, const UniValue& params, bool by_label) EXCLUSIVE_LOCKS_REQUIRED(wallet.cs_wallet)
 {
-    std::vector<CTxDestination> addresses;
+    std::vector<StandardScript> addresses;
     if (by_label) {
         // Get the set of addresses assigned to label
         addresses = wallet.ListAddrBookAddresses(CWallet::AddrBookFilter{LabelFromValue(params[0])});
@@ -543,7 +543,7 @@ RPCMethod listunspent()
     const int nMinDepth{self.Arg<int>("minconf")};
     const int nMaxDepth{self.Arg<int>("maxconf")};
 
-    std::set<CTxDestination> destinations;
+    std::set<StandardScript> destinations;
     if (!request.params[2].isNull()) {
         UniValue inputs = request.params[2].get_array();
         for (unsigned int idx = 0; idx < inputs.size(); idx++) {
@@ -619,22 +619,21 @@ RPCMethod listunspent()
     const bool avoid_reuse = pwallet->IsWalletFlagSet(WALLET_FLAG_AVOID_REUSE);
 
     for (const COutput& out : vecOutputs) {
-        CTxDestination address;
         const CScript& scriptPubKey = out.txout.scriptPubKey;
-        bool fValidAddress = ExtractDestination(scriptPubKey, address);
+        const auto address = StandardScript::FromScript(scriptPubKey);
         bool reused = avoid_reuse && pwallet->IsSpentKey(scriptPubKey);
 
-        if (destinations.size() && (!fValidAddress || !destinations.contains(address)))
+        if (destinations.size() && (!address || !destinations.contains(*address)))
             continue;
 
         UniValue entry(UniValue::VOBJ);
         entry.pushKV("txid", out.outpoint.hash.GetHex());
         entry.pushKV("vout", out.outpoint.n);
 
-        if (fValidAddress) {
-            entry.pushKV("address", EncodeDestination(address));
+        if (address) {
+            entry.pushKV("address", EncodeDestination(*address));
 
-            const auto* address_book_entry = pwallet->FindAddressBookEntry(address);
+            const auto* address_book_entry = pwallet->FindAddressBookEntry(*address);
             if (address_book_entry) {
                 entry.pushKV("label", address_book_entry->GetLabel());
             }
@@ -642,17 +641,16 @@ RPCMethod listunspent()
             std::unique_ptr<SigningProvider> provider = pwallet->GetSolvingProvider(scriptPubKey);
             if (provider) {
                 if (scriptPubKey.IsPayToScriptHash()) {
-                    const CScriptID hash = ToScriptID(std::get<ScriptHash>(address));
+                    const CScriptID hash = ToScriptID(*CHECK_NONFATAL(address->GetIf<ScriptHash>()));
                     CScript redeemScript;
                     if (provider->GetCScript(hash, redeemScript)) {
                         entry.pushKV("redeemScript", HexStr(redeemScript));
                         // Now check if the redeemScript is actually a P2WSH script
-                        CTxDestination witness_destination;
                         if (redeemScript.IsPayToWitnessScriptHash()) {
-                            bool extracted = ExtractDestination(redeemScript, witness_destination);
-                            CHECK_NONFATAL(extracted);
+                            const auto witness_destination = StandardScript::FromScript(redeemScript);
+                            CHECK_NONFATAL(witness_destination.has_value());
                             // Also return the witness script
-                            const WitnessV0ScriptHash& whash = std::get<WitnessV0ScriptHash>(witness_destination);
+                            const WitnessV0ScriptHash& whash = *CHECK_NONFATAL(witness_destination->GetIf<WitnessV0ScriptHash>());
                             CScriptID id{RIPEMD160(whash)};
                             CScript witnessScript;
                             if (provider->GetCScript(id, witnessScript)) {
@@ -661,7 +659,7 @@ RPCMethod listunspent()
                         }
                     }
                 } else if (scriptPubKey.IsPayToWitnessScriptHash()) {
-                    const WitnessV0ScriptHash& whash = std::get<WitnessV0ScriptHash>(address);
+                    const WitnessV0ScriptHash& whash = *CHECK_NONFATAL(address->GetIf<WitnessV0ScriptHash>());
                     CScriptID id{RIPEMD160(whash)};
                     CScript witnessScript;
                     if (provider->GetCScript(id, witnessScript)) {

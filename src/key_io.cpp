@@ -84,9 +84,6 @@ public:
         ConvertBits<8, 5, true>([&](unsigned char c) { data.push_back(c); }, program.begin(), program.end());
         return bech32::Encode(bech32::Encoding::BECH32M, m_params.Bech32HRP(), data);
     }
-
-    std::string operator()(const CNoDestination& no) const { return {}; }
-    std::string operator()(const PubKeyDestination& pk) const { return {}; }
 };
 
 util::Expected<StandardScript, AddressError> DecodeDestination(const std::string& str, const CChainParams& params)
@@ -310,10 +307,3 @@ util::Expected<StandardScript, AddressError> StandardScript::FromString(const st
 {
     return DecodeDestination(str, Params());
 }
-
-template <std::same_as<CTxDestination> T>
-std::string EncodeDestination(const T& dest)
-{
-    return std::visit(DestinationEncoder(Params()), dest);
-}
-template std::string EncodeDestination(const CTxDestination& dest);

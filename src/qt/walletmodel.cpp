@@ -351,7 +351,7 @@ static void NotifyKeyStoreStatusChanged(WalletModel *walletmodel)
 }
 
 static void NotifyAddressBookChanged(WalletModel *walletmodel,
-        const CTxDestination &address, const std::string &label, bool isMine,
+        const StandardScript &address, const std::string &label, bool isMine,
         wallet::AddressPurpose purpose, ChangeType status)
 {
     QString strAddress = QString::fromStdString(EncodeDestination(address));

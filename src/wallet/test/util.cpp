@@ -122,7 +122,7 @@ std::string getnewaddress(CWallet& w)
     return EncodeDestination(getNewDestination(w, output_type));
 }
 
-CTxDestination getNewDestination(CWallet& w, OutputType output_type)
+StandardScript getNewDestination(CWallet& w, OutputType output_type)
 {
     return *Assert(w.GetNewDestination(output_type, ""));
 }

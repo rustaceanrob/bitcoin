@@ -1100,12 +1100,12 @@ public:
 /** A parsed addr(A) descriptor. */
 class AddressDescriptor final : public DescriptorImpl
 {
-    const CTxDestination m_destination;
+    const StandardScript m_destination;
 protected:
     std::string ToStringExtra() const override { return EncodeDestination(m_destination); }
     std::vector<CScript> MakeScripts(const std::vector<CPubKey>&, std::span<const CScript>, FlatSigningProvider&) const override { return Vector(GetScriptForDestination(m_destination)); }
 public:
-    AddressDescriptor(CTxDestination destination) : DescriptorImpl({}, "addr"), m_destination(std::move(destination)) {}
+    AddressDescriptor(StandardScript destination) : DescriptorImpl({}, "addr"), m_destination(std::move(destination)) {}
     bool IsSolvable() const final { return false; }
 
     std::optional<OutputType> GetOutputType() const override
@@ -1135,9 +1135,10 @@ public:
 
     std::optional<OutputType> GetOutputType() const override
     {
-        CTxDestination dest;
-        ExtractDestination(m_script, dest);
-        return OutputTypeFromDestination(dest);
+        if (auto dest = StandardScript::FromScript(m_script)) {
+            return OutputTypeFromDestination(*dest);
+        }
+        return std::nullopt;
     }
     bool IsSingleType() const final { return true; }
     bool ToPrivateString(const SigningProvider& arg, std::string& out) const final { return false; }
@@ -2884,10 +2885,9 @@ std::unique_ptr<DescriptorImpl> InferScript(const CScript& script, ParseScriptCo
     // So if we are not at the top level, return early.
     if (ctx != ParseScriptContext::TOP) return nullptr;
 
-    CTxDestination dest;
-    if (ExtractDestination(script, dest)) {
-        if (GetScriptForDestination(dest) == script) {
-            return std::make_unique<AddressDescriptor>(std::move(dest));
+    if (auto dest = StandardScript::FromScript(script)) {
+        if (GetScriptForDestination(*dest) == script) {
+            return std::make_unique<AddressDescriptor>(std::move(*dest));
         }
     }
 

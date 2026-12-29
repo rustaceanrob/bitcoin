@@ -91,7 +91,7 @@ FUZZ_TARGET(wallet_create_transaction, .init = initialize_setup)
 
     std::vector<CRecipient> recipients;
     LIMITED_WHILE (fuzzed_data_provider.ConsumeBool(), 100) {
-        CTxDestination destination;
+        std::optional<Destination> destination;
         CallOneOf(
             fuzzed_data_provider,
             [&] {
@@ -100,13 +100,13 @@ FUZZ_TARGET(wallet_create_transaction, .init = initialize_setup)
             [&] {
                 CScript script;
                 script << OP_RETURN;
-                destination = CNoDestination{script};
+                destination = DataCarrier{script};
             },
             [&] {
                 destination = ConsumeTxDestination(fuzzed_data_provider);
             }
         );
-        recipients.push_back({destination,
+        recipients.push_back({*destination,
                               /*nAmount=*/ConsumeMoney(fuzzed_data_provider),
                               /*fSubtractFeeFromAmount=*/fuzzed_data_provider.ConsumeBool()});
     }

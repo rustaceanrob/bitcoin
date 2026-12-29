@@ -192,10 +192,10 @@ RPCMethod listaddressgroupings()
     LOCK(pwallet->cs_wallet);
 
     UniValue jsonGroupings(UniValue::VARR);
-    std::map<CTxDestination, CAmount> balances = GetAddressBalances(*pwallet);
-    for (const std::set<CTxDestination>& grouping : GetAddressGroupings(*pwallet)) {
+    std::map<StandardScript, CAmount> balances = GetAddressBalances(*pwallet);
+    for (const std::set<StandardScript>& grouping : GetAddressGroupings(*pwallet)) {
         UniValue jsonGrouping(UniValue::VARR);
-        for (const CTxDestination& address : grouping)
+        for (const StandardScript& address : grouping)
         {
             UniValue addressInfo(UniValue::VARR);
             addressInfo.push_back(EncodeDestination(address));
@@ -271,15 +271,14 @@ public:
         obj.pushKV("script", GetTxnOutputType(which_type));
         obj.pushKV("hex", HexStr(subscript));
 
-        CTxDestination embedded;
-        if (ExtractDestination(subscript, embedded)) {
+        if (const auto embedded = StandardScript::FromScript(subscript)) {
             // Only when the script corresponds to an address.
             UniValue subobj(UniValue::VOBJ);
-            UniValue detail = DescribeAddress(embedded);
+            UniValue detail = DescribeAddress(*embedded);
             subobj.pushKVs(std::move(detail));
-            UniValue wallet_detail = std::visit(*this, embedded);
+            UniValue wallet_detail = embedded->Visit(*this);
             subobj.pushKVs(std::move(wallet_detail));
-            subobj.pushKV("address", EncodeDestination(embedded));
+            subobj.pushKV("address", EncodeDestination(*embedded));
             subobj.pushKV("scriptPubKey", HexStr(subscript));
             // Always report the pubkey at the top level, so that `getnewaddress()['pubkey']` always works.
             if (subobj.exists("pubkey")) obj.pushKV("pubkey", subobj["pubkey"]);
@@ -297,9 +296,6 @@ public:
     }
 
     explicit DescribeWalletAddressVisitor(const SigningProvider* _provider) : provider(_provider) {}
-
-    UniValue operator()(const CNoDestination& dest) const { return UniValue(UniValue::VOBJ); }
-    UniValue operator()(const PubKeyDestination& dest) const { return UniValue(UniValue::VOBJ); }
 
     UniValue operator()(const PKHash& pkhash) const
     {
@@ -353,7 +349,7 @@ public:
     UniValue operator()(const WitnessUnknown& id) const { return UniValue(UniValue::VOBJ); }
 };
 
-static UniValue DescribeWalletAddress(const CWallet& wallet, const CTxDestination& dest)
+static UniValue DescribeWalletAddress(const CWallet& wallet, const StandardScript& dest)
 {
     UniValue ret(UniValue::VOBJ);
     UniValue detail = DescribeAddress(dest);
@@ -361,7 +357,7 @@ static UniValue DescribeWalletAddress(const CWallet& wallet, const CTxDestinatio
     std::unique_ptr<SigningProvider> provider = nullptr;
     provider = wallet.GetSolvingProvider(script);
     ret.pushKVs(std::move(detail));
-    ret.pushKVs(std::visit(DescribeWalletAddressVisitor(provider.get()), dest));
+    ret.pushKVs(dest.Visit(DescribeWalletAddressVisitor(provider.get())));
     return ret;
 }
 
@@ -593,7 +589,7 @@ RPCMethod getaddressesbylabel()
     // Find all addresses that have the given label
     UniValue ret(UniValue::VOBJ);
     std::set<std::string> addresses;
-    pwallet->ForEachAddrBookEntry([&](const CTxDestination& _dest, const std::string& _label, bool _is_change, const std::optional<AddressPurpose>& _purpose) {
+    pwallet->ForEachAddrBookEntry([&](const StandardScript& _dest, const std::string& _label, bool _is_change, const std::optional<AddressPurpose>& _purpose) {
         if (_is_change) return;
         if (_label == label) {
             std::string address = EncodeDestination(_dest);

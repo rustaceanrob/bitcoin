@@ -175,17 +175,16 @@ FUZZ_TARGET(key, .init = initialize_key)
         assert(v_solutions_ret_tx_multisig[2].size() == 1);
 
         OutputType output_type{};
-        const CTxDestination tx_destination{PKHash{pubkey}};
+        const StandardScript tx_destination{PKHash{pubkey}};
         assert(output_type == OutputType::LEGACY);
-        assert(IsValidDestination(tx_destination));
-        assert(PKHash{pubkey} == *std::get_if<PKHash>(&tx_destination));
+        assert(PKHash{pubkey} == *tx_destination.GetIf<PKHash>());
 
         const CScript script_for_destination = GetScriptForDestination(tx_destination);
         assert(script_for_destination.size() == 25);
 
         const std::string destination_address = EncodeDestination(tx_destination);
         const auto decoded = StandardScript::FromString(destination_address);
-        assert(decoded && CTxDestination{*decoded} == tx_destination);
+        assert(decoded && *decoded == tx_destination);
 
         CKeyID key_id = pubkey.GetID();
         assert(!key_id.IsNull());

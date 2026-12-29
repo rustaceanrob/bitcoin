@@ -20,9 +20,11 @@
 #include <script/script.h>
 #include <script/sign.h>
 #include <script/signingprovider.h>
+#include <script/solver.h>
 #include <tinyformat.h>
 #include <univalue.h>
 #include <util/check.h>
+#include <util/overloaded.h>
 #include <util/rbf.h>
 #include <util/translation.h>
 #include <util/vector.h>
@@ -109,11 +111,11 @@ UniValue NormalizeOutputs(const UniValue& outputs_in)
     return outputs;
 }
 
-std::vector<std::pair<CTxDestination, CAmount>> ParseOutputs(const UniValue& outputs)
+std::vector<std::pair<Destination, CAmount>> ParseOutputs(const UniValue& outputs)
 {
     // Duplicate checking
-    std::set<CTxDestination> destinations;
-    std::vector<std::pair<CTxDestination, CAmount>> parsed_outputs;
+    std::set<StandardScript> destinations;
+    std::vector<std::pair<Destination, CAmount>> parsed_outputs;
     bool has_data{false};
     const auto& keys{outputs.getKeys()};
     const auto& values{outputs.getValues()};
@@ -126,7 +128,7 @@ std::vector<std::pair<CTxDestination, CAmount>> ParseOutputs(const UniValue& out
             }
             has_data = true;
             std::vector<unsigned char> data = ParseHexV(value, "Data");
-            CTxDestination destination{CNoDestination{CScript() << OP_RETURN << data}};
+            Destination destination{DataCarrier{CScript() << OP_RETURN << data}};
             CAmount amount{0};
             parsed_outputs.emplace_back(destination, amount);
         } else {
@@ -150,9 +152,13 @@ void AddOutputs(CMutableTransaction& rawTx, const UniValue& outputs_in)
     UniValue outputs(UniValue::VOBJ);
     outputs = NormalizeOutputs(outputs_in);
 
-    std::vector<std::pair<CTxDestination, CAmount>> parsed_outputs = ParseOutputs(outputs);
+    std::vector<std::pair<Destination, CAmount>> parsed_outputs = ParseOutputs(outputs);
     for (const auto& [destination, nAmount] : parsed_outputs) {
-        CScript scriptPubKey = GetScriptForDestination(destination);
+        CScript scriptPubKey = destination.Visit(util::Overloaded{
+            [](const StandardScript& address) { return address.GetScript(); },
+            [](const PubKeyDestination& pubkey) { return GetScriptForRawPubKey(pubkey.GetPubKey()); },
+            []<TxoutType type>(const TypedScript<type>& script) { return script.GetScript(); },
+        });
 
         CTxOut out(nAmount, scriptPubKey);
         rawTx.vout.push_back(out);

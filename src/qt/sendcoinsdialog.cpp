@@ -933,7 +933,7 @@ void SendCoinsDialog::coinControlChangeChecked(int state)
 {
     if (state == Qt::Unchecked)
     {
-        m_coin_control->destChange = CNoDestination();
+        m_coin_control->destChange.reset();
         ui->labelCoinControlChangeLabel->clear();
     }
     else
@@ -949,7 +949,7 @@ void SendCoinsDialog::coinControlChangeEdited(const QString& text)
     if (model && model->getAddressTableModel())
     {
         // Default to no change address until verified
-        m_coin_control->destChange = CNoDestination();
+        m_coin_control->destChange.reset();
         ui->labelCoinControlChangeLabel->setStyleSheet("QLabel{color:red;}");
 
         const auto dest = StandardScript::FromString(text.toStdString());

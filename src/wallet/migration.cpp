@@ -222,10 +222,9 @@ util::Result<void> CWallet::ApplyMigrationData(WalletBatch& local_wallet_batch, 
     bool has_spendable_material = !data.desc_spkms.empty() || data.master_key.key.IsValid();
 
     // Get all invalid or non-watched scripts that will not be migrated
-    std::set<CTxDestination> not_migrated_dests;
+    std::set<StandardScript> not_migrated_dests;
     for (const auto& script : legacy_spkm->GetNotMineScriptPubKeys()) {
-        CTxDestination dest;
-        if (ExtractDestination(script, dest)) not_migrated_dests.emplace(dest);
+        if (auto dest = StandardScript::FromScript(script)) not_migrated_dests.emplace(*dest);
     }
 
     // When the legacy wallet has no spendable scripts, the main wallet will be empty, leaving its script cache empty as well.
@@ -355,7 +354,7 @@ util::Result<void> CWallet::ApplyMigrationData(WalletBatch& local_wallet_batch, 
     if (data.solvable_wallet) wallets_vec.emplace_back(data.solvable_wallet, std::move(solvables_batch));
 
     // Write address book entry to disk
-    auto func_store_addr = [](WalletBatch& batch, const CTxDestination& dest, const CAddressBookData& entry) {
+    auto func_store_addr = [](WalletBatch& batch, const StandardScript& dest, const CAddressBookData& entry) {
         auto address{EncodeDestination(dest)};
         if (entry.purpose) batch.WritePurpose(address, PurposeToString(*entry.purpose));
         if (entry.label) batch.WriteName(address, *entry.label);
@@ -366,7 +365,7 @@ util::Result<void> CWallet::ApplyMigrationData(WalletBatch& local_wallet_batch, 
     };
 
     // Check the address book data in the same way we did for transactions
-    std::vector<CTxDestination> dests_to_delete;
+    std::vector<StandardScript> dests_to_delete;
     for (const auto& [dest, record] : m_address_book) {
         // Ensure "receive" entries that are no longer part of the original wallet are transferred to another wallet
         // Entries for everything else ("send") will be cloned to all wallets.

@@ -95,7 +95,7 @@ static UniValue ListReceived(const CWallet& wallet, const UniValue& params, cons
     if (!params[1].isNull())
         fIncludeEmpty = params[1].get_bool();
 
-    std::optional<CTxDestination> filtered_address{std::nullopt};
+    std::optional<StandardScript> filtered_address{std::nullopt};
     if (!by_label && !params[3].isNull() && !params[3].get_str().empty()) {
         const auto address = StandardScript::FromString(params[3].get_str());
         if (!address) {
@@ -105,7 +105,7 @@ static UniValue ListReceived(const CWallet& wallet, const UniValue& params, cons
     }
 
     // Tally
-    std::map<CTxDestination, tallyitem> mapTally;
+    std::map<StandardScript, tallyitem> mapTally;
     for (const auto& [_, wtx] : wallet.mapWallet) {
 
         int nDepth = wallet.GetTxDepthInMainChain(wtx);
@@ -119,9 +119,10 @@ static UniValue ListReceived(const CWallet& wallet, const UniValue& params, cons
         }
 
         for (const CTxOut& txout : wtx.GetTx()->vout) {
-            CTxDestination address;
-            if (!ExtractDestination(txout.scriptPubKey, address))
+            const auto op_address = StandardScript::FromScript(txout.scriptPubKey);
+            if (!op_address)
                 continue;
+            const StandardScript& address = *op_address;
 
             if (filtered_address && !(filtered_address == address)) {
                 continue;
@@ -141,7 +142,7 @@ static UniValue ListReceived(const CWallet& wallet, const UniValue& params, cons
     UniValue ret(UniValue::VARR);
     std::map<std::string, tallyitem> label_tally;
 
-    const auto& func = [&](const CTxDestination& address, const std::string& label, bool is_change,
+    const auto& func = [&](const StandardScript& address, const std::string& label, bool is_change,
                             const std::optional<AddressPurpose>& purpose) EXCLUSIVE_LOCKS_REQUIRED(wallet.cs_wallet) {
         if (is_change) return; // no change addresses
 
@@ -302,10 +303,10 @@ RPCMethod listreceivedbylabel()
     };
 }
 
-static void MaybePushAddress(UniValue & entry, const CTxDestination &dest)
+static void MaybePushAddress(UniValue & entry, const Destination& dest)
 {
-    if (IsValidDestination(dest)) {
-        entry.pushKV("address", EncodeDestination(dest));
+    if (const auto address = dest.GetIf<StandardScript>()) {
+        entry.pushKV("address", EncodeDestination(*address));
     }
 }
 
@@ -340,7 +341,8 @@ static void ListTransactions(const CWallet& wallet, const CWalletTx& wtx, int nM
             MaybePushAddress(entry, s.destination);
             entry.pushKV("category", "send");
             entry.pushKV("amount", ValueFromAmount(-s.amount));
-            const auto* address_book_entry = wallet.FindAddressBookEntry(s.destination);
+            const auto s_address = s.destination.GetIf<StandardScript>();
+            const auto* address_book_entry = s_address ? wallet.FindAddressBookEntry(*s_address) : nullptr;
             if (address_book_entry) {
                 entry.pushKV("label", address_book_entry->GetLabel());
             }
@@ -358,7 +360,8 @@ static void ListTransactions(const CWallet& wallet, const CWalletTx& wtx, int nM
         for (const COutputEntry& r : listReceived)
         {
             std::string label;
-            const auto* address_book_entry = wallet.FindAddressBookEntry(r.destination);
+            const auto r_address = r.destination.GetIf<StandardScript>();
+            const auto* address_book_entry = r_address ? wallet.FindAddressBookEntry(*r_address) : nullptr;
             if (address_book_entry) {
                 label = address_book_entry->GetLabel();
             }

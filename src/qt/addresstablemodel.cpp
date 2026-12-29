@@ -80,7 +80,7 @@ public:
         {
             for (const auto& address : wallet.getAddresses())
             {
-                if (pk_hash_only && !std::holds_alternative<PKHash>(address.dest)) {
+                if (pk_hash_only && !address.dest.GetIf<PKHash>()) {
                     continue;
                 }
                 AddressTableEntry::Type addressType = translateTransactionType(

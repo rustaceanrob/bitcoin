@@ -183,15 +183,14 @@ QString TransactionDesc::toHTML(interfaces::Node& node, interfaces::Wallet& wall
 
                 if (!wtx.comment_to) {
                     // Offline transaction
-                    CTxDestination address;
-                    if (ExtractDestination(txout.scriptPubKey, address))
+                    if (const auto address = StandardScript::FromScript(txout.scriptPubKey))
                     {
                         strHTML += "<b>" + tr("To") + ":</b> ";
                         std::string name;
                         if (wallet.getAddress(
-                                address, &name, /*purpose=*/nullptr) && !name.empty())
+                                *address, &name, /*purpose=*/nullptr) && !name.empty())
                             strHTML += GUIUtil::HtmlEscape(name) + " ";
-                        strHTML += GUIUtil::HtmlEscape(EncodeDestination(address));
+                        strHTML += GUIUtil::HtmlEscape(EncodeDestination(*address));
                         if(toSelf)
                             strHTML += " (" + tr("own address") + ")";
                         strHTML += "<br>";
@@ -291,13 +290,12 @@ QString TransactionDesc::toHTML(interfaces::Node& node, interfaces::Wallet& wall
                 {
                     strHTML += "<li>";
                     const CTxOut& vout = prev->out;
-                    CTxDestination address;
-                    if (ExtractDestination(vout.scriptPubKey, address))
+                    if (const auto address = StandardScript::FromScript(vout.scriptPubKey))
                     {
                         std::string name;
-                        if (wallet.getAddress(address, &name, /*purpose=*/nullptr) && !name.empty())
+                        if (wallet.getAddress(*address, &name, /*purpose=*/nullptr) && !name.empty())
                             strHTML += GUIUtil::HtmlEscape(name) + " ";
-                        strHTML += QString::fromStdString(EncodeDestination(address));
+                        strHTML += QString::fromStdString(EncodeDestination(*address));
                     }
                     strHTML = strHTML + " " + tr("Amount") + "=" + BitcoinUnits::formatHtmlWithUnit(unit, vout.nValue);
                     strHTML = strHTML + " IsMine=" + (wallet.txoutIsMine(vout) ? tr("true") : tr("false")) + "</li>";

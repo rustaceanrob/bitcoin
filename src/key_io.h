@@ -10,7 +10,6 @@
 #include <key.h>
 #include <pubkey.h>
 
-#include <concepts>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -32,8 +31,5 @@ std::string EncodeExtPubKey(const CExtPubKey& extpubkey);
 std::pair<CExtKey, CExtPubKey> DecodeExtKeyOrPubKey(std::string_view str);
 
 std::string EncodeDestination(const StandardScript& dest);
-// Temporary shim for callers that still encode a CTxDestination, removed once all callers are migrated.
-template <std::same_as<CTxDestination> T>
-std::string EncodeDestination(const T& dest);
 
 #endif // BITCOIN_KEY_IO_H

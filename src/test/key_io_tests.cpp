@@ -102,10 +102,10 @@ BOOST_AUTO_TEST_CASE(key_io_valid_gen)
             assert(key.IsValid());
             BOOST_CHECK_MESSAGE(EncodeSecret(key) == exp_base58string, "result mismatch: " + strTest);
         } else {
-            CTxDestination dest;
             CScript exp_script(exp_payload.begin(), exp_payload.end());
-            BOOST_CHECK(ExtractDestination(exp_script, dest));
-            std::string address = EncodeDestination(dest);
+            const auto dest = StandardScript::FromScript(exp_script);
+            BOOST_REQUIRE(dest);
+            std::string address = EncodeDestination(*dest);
 
             BOOST_CHECK_EQUAL(address, exp_base58string);
         }
