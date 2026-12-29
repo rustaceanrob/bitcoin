@@ -148,7 +148,7 @@ static RPCMethod createmultisig()
 
             FlatSigningProvider keystore;
             CScript inner;
-            const CTxDestination dest = AddAndGetMultisigDestination(required, pubkeys, output_type.value(), keystore, inner);
+            const StandardScript dest = AddAndGetMultisigDestination(required, pubkeys, output_type.value(), keystore, inner);
 
             // Make the descriptor
             std::unique_ptr<Descriptor> descriptor = InferDescriptor(GetScriptForDestination(dest), keystore);
@@ -240,17 +240,17 @@ static UniValue DeriveAddresses(const Descriptor* desc, int64_t range_begin, int
         }
 
         for (const CScript& script : scripts) {
-            CTxDestination dest;
-            if (!ExtractDestination(script, dest)) {
-                // ExtractDestination no longer returns true for P2PK since it doesn't have a corresponding address
-                // However combo will output P2PK and should just ignore that script
-                if (scripts.size() > 1 && std::get_if<PubKeyDestination>(&dest)) {
+            const Destination dest = Destination::FromScript(script);
+            const StandardScript* address = dest.GetIf<StandardScript>();
+            if (!address) {
+                // P2PK doesn't have a corresponding address, but combo will output P2PK and should just ignore that script
+                if (scripts.size() > 1 && dest.GetIf<PubKeyDestination>()) {
                     continue;
                 }
                 throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Descriptor does not have a corresponding address");
             }
 
-            addresses.push_back(EncodeDestination(dest));
+            addresses.push_back(EncodeDestination(*address));
         }
     }
 

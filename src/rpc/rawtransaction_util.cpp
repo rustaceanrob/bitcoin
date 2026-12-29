@@ -289,8 +289,8 @@ void ParsePrevouts(const UniValue& prevTxsUnival, FlatSigningProvider* keystore,
                 }
 
                 if (is_p2sh) {
-                    const CTxDestination p2sh{ScriptHash(script)};
-                    const CTxDestination p2sh_p2wsh{ScriptHash(witness_output_script)};
+                    const StandardScript p2sh{ScriptHash(script)};
+                    const StandardScript p2sh_p2wsh{ScriptHash(witness_output_script)};
                     if (scriptPubKey == GetScriptForDestination(p2sh)) {
                         // traditional p2sh; arguably an error if
                         // we got here with rs.IsNull(), because
@@ -313,7 +313,7 @@ void ParsePrevouts(const UniValue& prevTxsUnival, FlatSigningProvider* keystore,
                     // was specified by redeemScript rather than
                     // witnessScript (ie, ws.IsNull() == true), but
                     // accept it for backwards compat
-                    const CTxDestination p2wsh{WitnessV0ScriptHash(script)};
+                    const StandardScript p2wsh{WitnessV0ScriptHash(script)};
                     if (scriptPubKey != GetScriptForDestination(p2wsh)) {
                         throw JSONRPCError(RPC_INVALID_PARAMETER, "redeemScript/witnessScript does not match scriptPubKey");
                     }
