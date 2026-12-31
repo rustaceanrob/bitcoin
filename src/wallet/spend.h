@@ -202,6 +202,12 @@ util::Result<SelectionResult> SelectCoins(const CWallet& wallet, CoinsResult& av
 void DiscourageFeeSniping(CMutableTransaction& tx, FastRandomContext& rng_fast, interfaces::Chain& chain, const uint256& block_hash, int block_height, uint32_t minimum_height = 0);
 
 /**
+ * Get the silent payments destinations a created transaction pays to, in the order their outputs
+ * are derived.
+ */
+std::vector<SilentPaymentsDestination> GetSilentPaymentsDestinations(const std::vector<CRecipient>& recipients, const CCoinControl& coin_control, const CreatedTransactionResult& txr);
+
+/**
  * Create a new transaction paying the recipients with a set of coins
  * selected by SelectCoins(); Also create the change output, when needed
  * @note passing change_pos as std::nullopt will result in setting a random position

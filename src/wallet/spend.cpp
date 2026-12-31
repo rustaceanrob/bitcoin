@@ -1078,6 +1078,17 @@ bool IsDust(const CRecipient& recipient, const CFeeRate& dustRelayFee)
     });
 }
 
+std::vector<SilentPaymentsDestination> GetSilentPaymentsDestinations(const std::vector<CRecipient>& recipients, const CCoinControl& coin_control, const CreatedTransactionResult& txr)
+{
+    std::vector<SilentPaymentsDestination> sp_dests;
+    for (const auto& recipient : recipients) {
+        if (auto sp = recipient.dest.GetIf<SilentPaymentsDestination>()) {
+            sp_dests.push_back(std::move(*sp));
+        }
+    }
+    return sp_dests;
+}
+
 static util::Result<CreatedTransactionResult> CreateTransactionInternal(
         CWallet& wallet,
         const std::vector<CRecipient>& vecSend,
