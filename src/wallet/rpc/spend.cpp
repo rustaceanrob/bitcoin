@@ -12,7 +12,9 @@
 #include <rpc/rawtransaction_util.h>
 #include <rpc/util.h>
 #include <script/script.h>
+#include <script/solver.h>
 #include <util/hasher.h>
+#include <util/overloaded.h>
 #include <util/rbf.h>
 #include <util/translation.h>
 #include <util/vector.h>
@@ -342,7 +344,7 @@ RPCMethod sendtoaddress()
         sffo_set.insert(0);
     }
 
-    std::vector<CRecipient> recipients{CreateRecipients(ParseOutputs(address_amounts), sffo_set)};
+    std::vector<CRecipient> recipients{CreateRecipients(ParseOutputs(address_amounts, /*allow_silent_payments=*/false), sffo_set)};
     const bool verbose{self.Arg<bool>("verbose")};
 
     return SendMoney(*pwallet, coin_control, recipients, comment, comment_to, verbose);
@@ -439,7 +441,7 @@ RPCMethod sendmany()
     SetFeeEstimateMode(*pwallet, coin_control, /*conf_target=*/request.params[6], /*estimate_mode=*/request.params[7], /*fee_rate=*/request.params[8], /*override_min_fee=*/false);
 
     std::vector<CRecipient> recipients = CreateRecipients(
-            ParseOutputs(sendTo),
+            ParseOutputs(sendTo, /*allow_silent_payments=*/false),
             InterpretSubtractFeeFromOutputInstructions(&request.params[4], sendTo.getKeys())
     );
     const bool verbose{self.Arg<bool>("verbose")};
@@ -1065,7 +1067,7 @@ static RPCMethod bumpfee_helper(std::string method_name)
     CCoinControl coin_control;
     // optional parameters
     coin_control.m_signal_bip125_rbf = true;
-    std::vector<CTxOut> outputs;
+    std::vector<std::pair<Destination, CAmount>> outputs;
 
     std::optional<uint32_t> original_change_index;
 
@@ -1104,14 +1106,11 @@ static RPCMethod bumpfee_helper(std::string method_name)
         }
         SetFeeEstimateMode(*pwallet, coin_control, conf_target, options["estimate_mode"], options["fee_rate"], /*override_min_fee=*/false);
 
-        // Prepare new outputs by creating a temporary tx and calling AddOutputs().
         if (!options["outputs"].isNull()) {
             if (options["outputs"].isArray() && options["outputs"].empty()) {
                 throw JSONRPCError(RPC_INVALID_PARAMETER, "Invalid parameter, output argument cannot be an empty array");
             }
-            CMutableTransaction tempTx;
-            AddOutputs(tempTx, options["outputs"]);
-            outputs = tempTx.vout;
+            outputs = ParseOutputs(NormalizeOutputs(options["outputs"]), /*allow_silent_payments=*/false);
         }
 
         if (options.exists("original_change_index")) {
@@ -1284,7 +1283,7 @@ RPCMethod send()
             UniValue outputs(UniValue::VOBJ);
             outputs = NormalizeOutputs(request.params[0]);
             std::vector<CRecipient> recipients = CreateRecipients(
-                    ParseOutputs(outputs),
+                    ParseOutputs(outputs, /*allow_silent_payments=*/false),
                     InterpretSubtractFeeFromOutputInstructions(&options["subtract_fee_from_outputs"], outputs.getKeys())
             );
             CCoinControl coin_control;
@@ -1411,7 +1410,7 @@ RPCMethod sendall()
             InterpretFeeEstimationInstructions(/*conf_target=*/request.params[1], /*estimate_mode=*/request.params[2], /*fee_rate=*/request.params[3], options);
 
 
-            std::set<StandardScript> addresses_without_amount;
+            std::set<Destination> addresses_without_amount;
             UniValue recipient_key_value_pairs(UniValue::VARR);
             const UniValue& recipients{request.params[0]};
             for (unsigned int i = 0; i < recipients.size(); ++i) {
@@ -1422,7 +1421,7 @@ RPCMethod sendall()
                     recipient_key_value_pairs.push_back(std::move(rkvp));
                     // Store the decoded destination, so it matches the outputs below
                     // also when the address was given in another case (e.g. uppercase bech32)
-                    const auto dest = StandardScript::FromString(recipient.get_str());
+                    const auto dest = decode_payment_address(recipient.get_str());
                     if (!dest) {
                         throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, std::string("Invalid Bitcoin address: ") + recipient.get_str());
                     }
@@ -1495,9 +1494,11 @@ RPCMethod sendall()
                 throw JSONRPCError(RPC_WALLET_ERROR, "Fee estimation failed. Fallbackfee is disabled. Wait a few blocks or enable -fallbackfee.");
             }
 
-            CMutableTransaction rawTx{ConstructTransaction(options["inputs"], recipient_key_value_pairs, options["locktime"], rbf, coin_control.m_version)};
-            LOCK(pwallet->cs_wallet);
+            CMutableTransaction rawTx{ConstructTransaction(options["inputs"], /*outputs_in=*/std::nullopt, options["locktime"], rbf, coin_control.m_version)};
+            const UniValue outputs{NormalizeOutputs(recipient_key_value_pairs)};
+            const auto parsed_outputs{ParseOutputs(outputs, /*allow_silent_payments=*/false)};
 
+            LOCK(pwallet->cs_wallet);
             CAmount total_input_value(0);
             bool send_max{options.exists("send_max") ? options["send_max"].get_bool() : false};
             if (options.exists("inputs") && options.exists("send_max")) {
@@ -1542,6 +1543,15 @@ RPCMethod sendall()
                     rawTx.vin.push_back(input);
                     total_input_value += output.txout.nValue;
                 }
+            }
+
+            for (const auto& [dest, amount] : parsed_outputs) {
+                dest.Visit(util::Overloaded{
+                    [&](const StandardScript& address) { rawTx.vout.emplace_back(amount, address.GetScript()); },
+                    [&](const PubKeyDestination& pubkey) { rawTx.vout.emplace_back(amount, GetScriptForRawPubKey(pubkey.GetPubKey())); },
+                    [&]<TxoutType type>(const TypedScript<type>& script) { rawTx.vout.emplace_back(amount, script.GetScript()); },
+                    [&](const SilentPaymentsDestination&) { NONFATAL_UNREACHABLE(); },
+                });
             }
 
             std::vector<COutPoint> outpoints_spent;
@@ -1598,9 +1608,9 @@ RPCMethod sendall()
             const CAmount per_output_without_amount{remainder / (long)addresses_without_amount.size()};
 
             bool gave_remaining_to_first{false};
-            for (CTxOut& out : rawTx.vout) {
-                const auto dest = StandardScript::FromScript(out.scriptPubKey);
-                if (dest && addresses_without_amount.contains(*dest)) {
+            for (size_t i = 0; i < rawTx.vout.size(); ++i) {
+                CTxOut& out = rawTx.vout[i];
+                if (addresses_without_amount.contains(parsed_outputs[i].first)) {
                     out.nValue = per_output_without_amount;
                     if (!gave_remaining_to_first) {
                         out.nValue += remainder % addresses_without_amount.size();
@@ -1613,7 +1623,7 @@ RPCMethod sendall()
                 } else {
                     if (IsDust(out, pwallet->chain().relayDustFee())) {
                         // Specified output amount is dust
-                        throw JSONRPCError(RPC_INVALID_PARAMETER, strprintf("Specified output amount to %s is below dust threshold.", EncodeDestination(*dest)));
+                        throw JSONRPCError(RPC_INVALID_PARAMETER, strprintf("Specified output amount to %s is below dust threshold.", outputs.getKeys()[i]));
                     }
                 }
             }
@@ -1815,7 +1825,7 @@ RPCMethod walletcreatefundedpsbt()
     UniValue outputs(UniValue::VOBJ);
     outputs = NormalizeOutputs(request.params[1]);
     std::vector<CRecipient> recipients = CreateRecipients(
-            ParseOutputs(outputs),
+            ParseOutputs(outputs, /*allow_silent_payments=*/false),
             InterpretSubtractFeeFromOutputInstructions(
                 GetOptionWithAlias(options, "subtract_fee_from_outputs", "subtractFeeFromOutputs"), outputs.getKeys())
     );

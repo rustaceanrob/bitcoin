@@ -111,10 +111,10 @@ UniValue NormalizeOutputs(const UniValue& outputs_in)
     return outputs;
 }
 
-std::vector<std::pair<Destination, CAmount>> ParseOutputs(const UniValue& outputs)
+std::vector<std::pair<Destination, CAmount>> ParseOutputs(const UniValue& outputs, bool allow_silent_payments)
 {
     // Duplicate checking
-    std::set<StandardScript> destinations;
+    std::set<Destination> destinations;
     std::vector<std::pair<Destination, CAmount>> parsed_outputs;
     bool has_data{false};
     const auto& keys{outputs.getKeys()};
@@ -132,10 +132,13 @@ std::vector<std::pair<Destination, CAmount>> ParseOutputs(const UniValue& output
             CAmount amount{0};
             parsed_outputs.emplace_back(destination, amount);
         } else {
-            const auto destination{StandardScript::FromString(name_)};
+            const auto destination{decode_payment_address(name_)};
             CAmount amount{AmountFromValue(value)};
             if (!destination) {
                 throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, std::string("Invalid Bitcoin address: ") + name_);
+            }
+            if (!allow_silent_payments && destination->GetIf<SilentPaymentsDestination>()) {
+                throw JSONRPCError(RPC_INVALID_ADDRESS_OR_KEY, "Silent payments are not supported by this RPC");
             }
 
             if (!destinations.insert(*destination).second) {
@@ -152,7 +155,7 @@ void AddOutputs(CMutableTransaction& rawTx, const UniValue& outputs_in)
     UniValue outputs(UniValue::VOBJ);
     outputs = NormalizeOutputs(outputs_in);
 
-    std::vector<std::pair<Destination, CAmount>> parsed_outputs = ParseOutputs(outputs);
+    std::vector<std::pair<Destination, CAmount>> parsed_outputs = ParseOutputs(outputs, /*allow_silent_payments=*/false);
     for (const auto& [destination, nAmount] : parsed_outputs) {
         CScript scriptPubKey = destination.Visit(util::Overloaded{
             [](const StandardScript& address) { return address.GetScript(); },

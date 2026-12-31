@@ -299,7 +299,7 @@ public:
     util::Expected<BumpTransactionResult, WalletError> createBumpTransaction(const Txid& txid,
         const CCoinControl& coin_control) override
     {
-        std::vector<CTxOut> outputs; // just an empty list of new recipients for now
+        std::vector<std::pair<Destination, CAmount>> outputs; // just an empty list of new recipients for now
         return feebumper::CreateRateBumpTransaction(*m_wallet, txid, coin_control, /*require_mine=*/true, outputs);
     }
     bool signBumpTransaction(CMutableTransaction& mtx) override { return feebumper::SignTransaction(*m_wallet, mtx); }
