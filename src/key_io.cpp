@@ -7,6 +7,7 @@
 #include <base58.h>
 #include <bech32.h>
 #include <chainparams.h>
+#include <common/bip352.h>
 #include <script/interpreter.h>
 #include <script/script.h>
 #include <span.h>
@@ -306,4 +307,21 @@ std::string EncodeDestination(const StandardScript& dest)
 util::Expected<StandardScript, AddressError> StandardScript::FromString(const std::string& str)
 {
     return DecodeDestination(str, Params());
+}
+
+util::Expected<Destination, AddressError> decode_payment_address(const std::string& str)
+{
+    const CChainParams& params{Params()};
+    if (ToLower(str.substr(0, params.SilentPaymentsHRP().size())) != params.SilentPaymentsHRP()) {
+        auto address{DecodeDestination(str, params)};
+        if (!address) return util::Unexpected{std::move(address.error())};
+        return Destination{std::move(*address)};
+    }
+    auto sp_dest{bip352::DecodeSilentPaymentsAddress(str, params)};
+    if (sp_dest) return Destination{std::move(*sp_dest)};
+    if (bech32::Decode(str, bech32::CharLimit::SILENT_PAYMENTS).encoding == bech32::Encoding::INVALID) {
+        auto res{bech32::LocateErrors(str, bech32::CharLimit::SILENT_PAYMENTS)};
+        return util::Unexpected{AddressError{std::move(res.first), std::move(res.second)}};
+    }
+    return util::Unexpected{AddressError{std::move(sp_dest.error())}};
 }

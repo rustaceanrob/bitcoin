@@ -86,6 +86,7 @@ std::ostream& operator<<(std::ostream& os, const FeeFrac& ff);
 std::ostream& operator<<(std::ostream& os, const DataCarrier& dest);
 std::ostream& operator<<(std::ostream& os, const BareMultisig& dest);
 std::ostream& operator<<(std::ostream& os, const NonstandardScript& dest);
+std::ostream& operator<<(std::ostream& os, const SilentPaymentsDestination& dest);
 std::ostream& operator<<(std::ostream& os, const PubKeyDestination& dest);
 std::ostream& operator<<(std::ostream& os, const PKHash& h);
 std::ostream& operator<<(std::ostream& os, const ScriptHash& h);

@@ -31,5 +31,6 @@ std::string EncodeExtPubKey(const CExtPubKey& extpubkey);
 std::pair<CExtKey, CExtPubKey> DecodeExtKeyOrPubKey(std::string_view str);
 
 std::string EncodeDestination(const StandardScript& dest);
+util::Expected<Destination, AddressError> decode_payment_address(const std::string& str);
 
 #endif // BITCOIN_KEY_IO_H

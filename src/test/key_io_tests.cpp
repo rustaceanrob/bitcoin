@@ -3,11 +3,13 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 #include <chainparams.h>
+#include <common/bip352.h>
 #include <key.h>
 #include <key_io.h>
 #include <script/script.h>
 #include <test/data/key_io_invalid.json.h>
 #include <test/data/key_io_valid.json.h>
+#include <test/util/common.h>
 #include <test/util/json.h>
 #include <test/util/setup_common.h>
 #include <univalue.h>
@@ -17,6 +19,8 @@
 #include <boost/test/unit_test.hpp>
 
 #include <algorithm>
+#include <string>
+#include <vector>
 
 BOOST_FIXTURE_TEST_SUITE(key_io_tests, BasicTestingSetup)
 
@@ -138,6 +142,53 @@ BOOST_AUTO_TEST_CASE(key_io_invalid)
             privkey = DecodeSecret(exp_base58string);
             BOOST_CHECK_MESSAGE(!privkey.IsValid(), "IsValid privkey in mainnet:" + strTest);
         }
+    }
+}
+
+BOOST_AUTO_TEST_CASE(decode_payment_address_silent_payments)
+{
+    SelectParams(ChainType::MAIN);
+    const std::string sp_address{"sp1qq22l5s6l9460ww6t4tkzsy2a7zejurcmzz35pt0ffrzk5erlaykdcqugecjjnjqf7ggq39vl6wexjlm00n66z94v675n7wcux6d2krr68gdjvfn2"};
+    const auto sp_dest{bip352::DecodeSilentPaymentsAddress(sp_address, Params())};
+    BOOST_REQUIRE(sp_dest);
+    for (const auto& address : {sp_address, ToUpper(sp_address)}) {
+        const auto dest{decode_payment_address(address)};
+        BOOST_REQUIRE_MESSAGE(dest, address);
+        BOOST_CHECK_EQUAL(*dest, Destination{*sp_dest});
+        BOOST_CHECK(!dest->GetIf<StandardScript>());
+        BOOST_CHECK_EQUAL(bip352::EncodeSilentPaymentsAddress(*dest->GetIf<SilentPaymentsDestination>(), Params()), sp_address);
+    }
+
+    const std::string p2wpkh_address{"bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"};
+    const auto dest{decode_payment_address(p2wpkh_address)};
+    BOOST_REQUIRE(dest);
+    BOOST_CHECK_EQUAL(*dest, Destination{*StandardScript::FromString(p2wpkh_address)});
+    BOOST_CHECK(!dest->GetIf<SilentPaymentsDestination>());
+}
+
+BOOST_AUTO_TEST_CASE(decode_payment_address_errors)
+{
+    SelectParams(ChainType::MAIN);
+    struct InvalidVector {
+        std::string address;
+        std::string expected_error;
+        std::vector<int> expected_error_locations;
+    };
+    const InvalidVector invalid_vectors[]{
+        {"sp1qq22l5s6l9460ww6t4tkzsy2a7zejurcmzz35pt0ffrzk5erlaykdcqugecjjnjqf7ggq39vl6wexjlm00n66z94v675n7wcux6d2krr68gdjvfn3",
+         "Invalid Bech32m checksum", {115}},
+        {"sp1qqgqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq2qugecjjnjqf7ggq39vl6wexjlm00n66z94v675n7wcux6d2krr68g25havg",
+         "Invalid Silent payments address", {}},
+        {"tsp1qqthpye3hdcnydp9temp7yduy6uw5h2nw8u9fz677ccrna280qwj3uq60zeqs3zfpj3age62h4ljq2lyawwdecmk8a545yysk4x3tu3skjqm2thu6",
+         "Invalid or unsupported Segwit (Bech32) or Base58 encoding.", {}},
+        {"bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t5", "Invalid Bech32 checksum", {41}},
+    };
+    for (const auto& vec : invalid_vectors) {
+        const auto dest{decode_payment_address(vec.address)};
+        BOOST_REQUIRE_MESSAGE(!dest, vec.address);
+        BOOST_CHECK_EQUAL(dest.error().message, vec.expected_error);
+        BOOST_CHECK_EQUAL_COLLECTIONS(dest.error().locations.begin(), dest.error().locations.end(),
+                                      vec.expected_error_locations.begin(), vec.expected_error_locations.end());
     }
 }
 

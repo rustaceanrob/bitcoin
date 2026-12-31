@@ -230,7 +230,7 @@ Destination ConsumeTxDestination(FuzzedDataProvider& fuzzed_data_provider) noexc
             }
             tx_destination = WitnessUnknown{fuzzed_data_provider.ConsumeIntegralInRange<unsigned int>(2, 16), program};
         })};
-    Assert(call_size == std::variant_size_v<StandardScript::Kind> + std::variant_size_v<Destination::Kind> - 1);
+    Assert(call_size == std::variant_size_v<StandardScript::Kind> + std::variant_size_v<Destination::Kind> - 2);
     return *tx_destination;
 }
 

@@ -158,6 +158,7 @@ void AddOutputs(CMutableTransaction& rawTx, const UniValue& outputs_in)
             [](const StandardScript& address) { return address.GetScript(); },
             [](const PubKeyDestination& pubkey) { return GetScriptForRawPubKey(pubkey.GetPubKey()); },
             []<TxoutType type>(const TypedScript<type>& script) { return script.GetScript(); },
+            [](const SilentPaymentsDestination&) -> CScript { NONFATAL_UNREACHABLE(); },
         });
 
         CTxOut out(nAmount, scriptPubKey);

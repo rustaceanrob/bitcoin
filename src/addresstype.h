@@ -16,7 +16,11 @@
 
 #include <algorithm>
 #include <concepts>
+#include <cstdint>
+#include <optional>
+#include <span>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -136,6 +140,43 @@ struct PayToAnchor : public WitnessUnknown
     }
 };
 
+struct SilentPaymentsDestination
+{
+private:
+    uint8_t m_version;
+    CPubKey m_scan_pubkey;
+    CPubKey m_spend_pubkey;
+    std::vector<unsigned char> m_extension_data;
+
+    SilentPaymentsDestination(
+        uint8_t version,
+        const CPubKey& scan_pubkey,
+        const CPubKey& spend_pubkey,
+        std::span<const unsigned char> extension_data = {}
+    ) : m_version(version), m_scan_pubkey(scan_pubkey),
+        m_spend_pubkey(spend_pubkey),
+        m_extension_data(extension_data.begin(), extension_data.end()) {}
+public:
+    static std::optional<SilentPaymentsDestination> From(
+        const CPubKey& scan_pubkey,
+        const CPubKey& spend_pubkey,
+        uint8_t version = 0,
+        std::span<const unsigned char> extension_data = {}
+    );
+
+    uint8_t GetVersion() const { return m_version; }
+    const CPubKey& GetScanPubKey() const { return m_scan_pubkey; }
+    const CPubKey& GetSpendPubKey() const { return m_spend_pubkey; }
+    std::span<const unsigned char> GetExtensionData() const { return m_extension_data; }
+
+    bool operator==(const SilentPaymentsDestination&) const = default;
+
+    friend bool operator<(const SilentPaymentsDestination& a, const SilentPaymentsDestination& b) {
+        return std::tie(a.m_version, a.m_scan_pubkey, a.m_spend_pubkey, a.m_extension_data) <
+               std::tie(b.m_version, b.m_scan_pubkey, b.m_spend_pubkey, b.m_extension_data);
+    }
+};
+
 struct AddressError {
     std::string message;
     std::vector<int> locations{};
@@ -189,11 +230,12 @@ public:
  *  * DataCarrier: TxoutType::NULL_DATA, an OP_RETURN data output
  *  * BareMultisig: TxoutType::MULTISIG, a bare multisig output
  *  * NonstandardScript: TxoutType::NONSTANDARD, everything else
+ *  * SilentPaymentsDestination: a BIP352 silent payments address, whose scriptPubKey depends on the inputs of the paying transaction
  */
 class Destination
 {
 public:
-    using Kind = std::variant<StandardScript, PubKeyDestination, DataCarrier, BareMultisig, NonstandardScript>;
+    using Kind = std::variant<StandardScript, PubKeyDestination, DataCarrier, BareMultisig, NonstandardScript, SilentPaymentsDestination>;
 
 private:
     Kind m_kind;

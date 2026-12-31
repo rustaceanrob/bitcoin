@@ -88,6 +88,11 @@ std::ostream& operator<<(std::ostream& os, const NonstandardScript& dest)
     return os << strprintf("NonstandardScript(script=%s)", dest.GetScript());
 }
 
+std::ostream& operator<<(std::ostream& os, const SilentPaymentsDestination& dest)
+{
+    return os << strprintf("SilentPaymentsDestination(version=%u, scan_pubkey=%s, spend_pubkey=%s, extension_data=%s)", dest.GetVersion(), HexStr(dest.GetScanPubKey()), HexStr(dest.GetSpendPubKey()), HexStr(dest.GetExtensionData()));
+}
+
 std::ostream& operator<<(std::ostream& os, const PubKeyDestination& dest)
 {
     return os << strprintf("PubKeyDestination(pubkey=%s)", dest.GetPubKey());

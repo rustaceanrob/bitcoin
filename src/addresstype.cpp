@@ -45,6 +45,22 @@ WitnessV0ScriptHash::WitnessV0ScriptHash(const CScript& in)
     CSHA256().Write(in.data(), in.size()).Finalize(begin());
 }
 
+std::optional<SilentPaymentsDestination> SilentPaymentsDestination::From(
+    const CPubKey& scan_pubkey,
+    const CPubKey& spend_pubkey,
+    uint8_t version,
+    std::span<const unsigned char> extension_data
+) {
+    if (version >= 31) return std::nullopt;
+    if (version == 0 && !extension_data.empty()) {
+        // V0 address has no extension data
+        return std::nullopt;
+    }
+    if (!scan_pubkey.IsFullyValid() || !scan_pubkey.IsCompressed()) return std::nullopt;
+    if (!spend_pubkey.IsFullyValid() || !spend_pubkey.IsCompressed()) return std::nullopt;
+    return SilentPaymentsDestination(version, scan_pubkey, spend_pubkey, extension_data);
+}
+
 Destination Destination::FromScript(const CScript& script)
 {
     std::vector<valtype> vSolutions;

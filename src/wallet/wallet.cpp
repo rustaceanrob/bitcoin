@@ -2075,6 +2075,10 @@ OutputType CWallet::TransactionChangeType(const std::optional<OutputType>& chang
     bool any_pkh{false};
 
     for (const auto& recipient : vecSend) {
+        if (recipient.dest.GetIf<SilentPaymentsDestination>()) {
+            any_tr = true;
+            continue;
+        }
         const StandardScript* address = recipient.dest.GetIf<StandardScript>();
         if (!address) continue;
         if (address->GetIf<WitnessV1Taproot>()) {

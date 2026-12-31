@@ -1064,6 +1064,7 @@ uint64_t GetSerializeSizeForRecipient(const CRecipient& recipient)
         [&](const StandardScript& address) { return ::GetSerializeSize(CTxOut{recipient.nAmount, address.GetScript()}); },
         [&](const PubKeyDestination& pubkey) { return ::GetSerializeSize(CTxOut{recipient.nAmount, GetScriptForRawPubKey(pubkey.GetPubKey())}); },
         [&]<TxoutType type>(const TypedScript<type>& script) { return ::GetSerializeSize(CTxOut{recipient.nAmount, script.GetScript()}); },
+        [&](const SilentPaymentsDestination&) { return ::GetSerializeSize(CTxOut{recipient.nAmount, StandardScript{WitnessV1Taproot{}}.GetScript()}); },
     });
 }
 
@@ -1073,6 +1074,7 @@ bool IsDust(const CRecipient& recipient, const CFeeRate& dustRelayFee)
         [&](const StandardScript& address) { return ::IsDust(CTxOut{recipient.nAmount, address.GetScript()}, dustRelayFee); },
         [&](const PubKeyDestination& pubkey) { return ::IsDust(CTxOut{recipient.nAmount, GetScriptForRawPubKey(pubkey.GetPubKey())}, dustRelayFee); },
         [&]<TxoutType type>(const TypedScript<type>& script) { return ::IsDust(CTxOut{recipient.nAmount, script.GetScript()}, dustRelayFee); },
+        [&](const SilentPaymentsDestination&) { return ::IsDust(CTxOut{recipient.nAmount, StandardScript{WitnessV1Taproot{}}.GetScript()}, dustRelayFee); },
     });
 }
 
@@ -1136,6 +1138,7 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
             [](const StandardScript& address) { return address.GetScript(); },
             [](const PubKeyDestination& pubkey) { return GetScriptForRawPubKey(pubkey.GetPubKey()); },
             []<TxoutType type>(const TypedScript<type>& script) { return script.GetScript(); },
+            [](const SilentPaymentsDestination&) -> CScript { NONFATAL_UNREACHABLE(); },
         });
     } else { // no coin control: send change to newly generated address
         // Note: We use a new key here to keep it from being obvious which side is the change.
@@ -1281,6 +1284,7 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
             [&](const StandardScript& address) { txNew.vout.emplace_back(recipient.nAmount, address.GetScript()); },
             [&](const PubKeyDestination& pubkey) { txNew.vout.emplace_back(recipient.nAmount, GetScriptForRawPubKey(pubkey.GetPubKey())); },
             [&]<TxoutType type>(const TypedScript<type>& script) { txNew.vout.emplace_back(recipient.nAmount, script.GetScript()); },
+            [&](const SilentPaymentsDestination&) { NONFATAL_UNREACHABLE(); },
         });
     }
     const CAmount change_amount = result.GetChange(coin_selection_params.min_viable_change, coin_selection_params.m_change_fee);

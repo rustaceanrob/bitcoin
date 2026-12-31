@@ -66,41 +66,14 @@ struct BIP352Comparator {
     }
 };
 
-struct SilentPaymentsDestination
-{
-private:
-    uint8_t m_version;
-    CPubKey m_scan_pubkey;
-    CPubKey m_spend_pubkey;
-    std::vector<unsigned char> m_extension_data;
-
-    SilentPaymentsDestination(
-        uint8_t version,
-        const CPubKey& scan_pubkey,
-        const CPubKey& spend_pubkey,
-        std::span<const unsigned char> extension_data = {}
-    ) : m_version(version), m_scan_pubkey(scan_pubkey),
-        m_spend_pubkey(spend_pubkey),
-        m_extension_data(extension_data.begin(), extension_data.end()) {}
-public:
-    static std::optional<SilentPaymentsDestination> From(
-        const CPubKey& scan_pubkey,
-        const CPubKey& spend_pubkey,
-        uint8_t version = 0,
-        std::span<const unsigned char> extension_data = {}
-    );
-
-    uint8_t GetVersion() const { return m_version; }
-    const CPubKey& GetScanPubKey() const { return m_scan_pubkey; }
-    const CPubKey& GetSpendPubKey() const { return m_spend_pubkey; }
-    std::span<const unsigned char> GetExtensionData() const { return m_extension_data; }
-
-    bool operator==(const SilentPaymentsDestination&) const = default;
-};
+using SilentPaymentsDestination = ::SilentPaymentsDestination;
 
 //! Decode a BIP352 "sp1..." address. Returns the destination, or an error message on failure.
 util::Expected<SilentPaymentsDestination, std::string> DecodeSilentPaymentsAddress(
     const std::string& str, const CChainParams& params);
+
+//! Encode a destination as a BIP352 "sp1..." address.
+std::string EncodeSilentPaymentsAddress(const SilentPaymentsDestination& dest, const CChainParams& params);
 
 class SilentPaymentsLabel {
 private:

@@ -6,6 +6,8 @@
 #include <rpc/register.h> // IWYU pragma: associated
 
 #include <addresstype.h>
+#include <chainparams.h>
+#include <common/bip352.h>
 #include <crypto/hex_base.h>
 #include <key.h>
 #include <key_io.h>
@@ -66,19 +68,24 @@ static RPCMethod validateaddress()
         },
         [](const RPCMethod& self, const JSONRPCRequest& request) -> UniValue
         {
-            const auto dest = StandardScript::FromString(request.params[0].get_str());
+            const auto dest = decode_payment_address(request.params[0].get_str());
 
             UniValue ret(UniValue::VOBJ);
             ret.pushKV("isvalid", dest.has_value());
             if (dest) {
-                std::string currentAddress = EncodeDestination(*dest);
-                ret.pushKV("address", currentAddress);
+                if (const auto sp_dest = dest->GetIf<SilentPaymentsDestination>()) {
+                    ret.pushKV("address", bip352::EncodeSilentPaymentsAddress(*sp_dest, Params()));
+                } else {
+                    const StandardScript address{*CHECK_NONFATAL(dest->GetIf<StandardScript>())};
+                    std::string currentAddress = EncodeDestination(address);
+                    ret.pushKV("address", currentAddress);
 
-                CScript scriptPubKey = GetScriptForDestination(*dest);
-                ret.pushKV("scriptPubKey", HexStr(scriptPubKey));
+                    CScript scriptPubKey = GetScriptForDestination(address);
+                    ret.pushKV("scriptPubKey", HexStr(scriptPubKey));
 
-                UniValue detail = DescribeAddress(*dest);
-                ret.pushKVs(std::move(detail));
+                    UniValue detail = DescribeAddress(address);
+                    ret.pushKVs(std::move(detail));
+                }
             } else {
                 const AddressError& error = dest.error();
                 CHECK_NONFATAL(!error.message.empty());

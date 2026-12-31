@@ -994,7 +994,7 @@ static bool SpendsWitnessProg(const CScript& script_pubkey, const CScript& scrip
 // The spends_witness_prog_* cases below cover each StandardScript kind and PubKeyDestination.
 // If this fails, a destination type was added or removed: update the cases.
 static_assert(std::variant_size_v<StandardScript::Kind> == 7);
-static_assert(std::variant_size_v<Destination::Kind> == 5);
+static_assert(std::variant_size_v<Destination::Kind> == 6);
 
 BOOST_AUTO_TEST_CASE(spends_witness_prog_p2pk)
 {
