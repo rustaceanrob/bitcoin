@@ -205,7 +205,7 @@ void DiscourageFeeSniping(CMutableTransaction& tx, FastRandomContext& rng_fast, 
 
 /**
  * Get the silent payments destinations a created transaction pays to, in the order their outputs
- * are derived.
+ * are derived: the recipients, then the change destination if the transaction has a change output.
  */
 std::vector<SilentPaymentsDestination> GetSilentPaymentsDestinations(const std::vector<CRecipient>& recipients, const CCoinControl& coin_control, const CreatedTransactionResult& txr);
 
@@ -221,6 +221,15 @@ std::vector<SilentPaymentsDestination> GetSilentPaymentsDestinations(const std::
  */
 util::Result<void> CheckSilentPaymentsInput(const CWallet& wallet, const COutPoint& outpoint, const CTxOut& txout,
                                             std::map<std::set<ScriptPubKeyMan*>, bool>* can_spend_cache = nullptr);
+
+/**
+ * Generate the actual taproot output scripts for silent payment recipients by deriving
+ * the shared secret from the selected inputs and SP destinations.
+ */
+util::Result<std::map<size_t, WitnessV1Taproot>> CreateSilentPaymentsOutputs(
+    const CWallet& wallet,
+    const std::map<size_t, SilentPaymentsDestination>& silent_payments_destinations,
+    const OutputSet& selected_coins);
 
 /**
  * Create a new transaction paying the recipients with a set of coins

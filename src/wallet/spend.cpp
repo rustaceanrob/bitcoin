@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <common/args.h>
+#include <common/bip352.h>
 #include <common/messages.h>
 #include <common/system.h>
 #include <consensus/amount.h>
@@ -1196,11 +1197,53 @@ bool IsDust(const CRecipient& recipient, const CFeeRate& dustRelayFee)
     });
 }
 
+util::Result<std::map<size_t, WitnessV1Taproot>> CreateSilentPaymentsOutputs(
+    const CWallet& wallet,
+    const std::map<size_t, SilentPaymentsDestination>& silent_payments_destinations,
+    const OutputSet& selected_coins)
+{
+    std::vector<CKey> plain_keys;
+    std::vector<KeyPair> taproot_keys;
+    // in most cases, we will use all of the inputs for shared secret derivation,
+    // in rare cases, we will overallocate the vector, but this should be fine
+    plain_keys.reserve(selected_coins.size());
+    taproot_keys.reserve(selected_coins.size());
+    for (const auto& input : selected_coins) {
+        if (!IsInputForSharedSecretDerivation(input->txout.scriptPubKey, wallet)) continue;
+        auto key{GetSilentPaymentsKey(wallet, input->txout.scriptPubKey)};
+        // All coins without private keys should have been filtered out by
+        // CheckSilentPaymentsInput. The coins should be filtered out so that
+        // coin selection selects only from a set of eligible coins.
+        Assume(key);
+        if (!key) {
+            // The input is used for the shared secret, so the outputs cannot be derived without its key
+            return util::Error{strprintf(_("Missing the private key of silent payments eligible input %s."), input->outpoint.ToString())};
+        }
+        if (auto* taproot_key = std::get_if<KeyPair>(&*key)) {
+            taproot_keys.push_back(std::move(*taproot_key));
+        } else if (auto* plain_key = std::get_if<CKey>(&*key)) {
+            plain_keys.push_back(std::move(*plain_key));
+        }
+    }
+    if (plain_keys.empty() && taproot_keys.empty()) {
+        return util::Error{_("No silent payment eligible inputs were found.")};
+    }
+    const auto& smallest_outpoint{(*std::ranges::min_element(selected_coins, bip352::BIP352Comparator{}, [](const auto& input) -> const COutPoint& { return input->outpoint; }))->outpoint};
+    auto outputs{bip352::GenerateSilentPaymentsTaprootDestinations(silent_payments_destinations, plain_keys, taproot_keys, smallest_outpoint)};
+    if (!outputs) return util::Error{_("Failed to create silent payments outputs.")};
+    return std::move(*outputs);
+}
+
 std::vector<SilentPaymentsDestination> GetSilentPaymentsDestinations(const std::vector<CRecipient>& recipients, const CCoinControl& coin_control, const CreatedTransactionResult& txr)
 {
     std::vector<SilentPaymentsDestination> sp_dests;
     for (const auto& recipient : recipients) {
         if (auto sp = recipient.dest.GetIf<SilentPaymentsDestination>()) {
+            sp_dests.push_back(std::move(*sp));
+        }
+    }
+    if (txr.change_pos && coin_control.destChange) {
+        if (auto sp = coin_control.destChange->GetIf<SilentPaymentsDestination>()) {
             sp_dests.push_back(std::move(*sp));
         }
     }
@@ -1257,6 +1300,11 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
         }
     }
 
+    const bool sp_change{coin_control.destChange && coin_control.destChange->GetIf<SilentPaymentsDestination>()};
+    if (!coin_control.m_silent_payments && (sp_change || std::ranges::any_of(vecSend, [](const CRecipient& r) { return r.dest.GetIf<SilentPaymentsDestination>() != nullptr; }))) {
+        return util::Error{_("Silent payments destinations require a silent payments transaction")};
+    }
+
     // Create change script that will be used if we need change
     CScript scriptChange;
     bilingual_str error; // possible error str
@@ -1267,7 +1315,7 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
             [](const StandardScript& address) { return address.GetScript(); },
             [](const PubKeyDestination& pubkey) { return GetScriptForRawPubKey(pubkey.GetPubKey()); },
             []<TxoutType type>(const TypedScript<type>& script) { return script.GetScript(); },
-            [](const SilentPaymentsDestination&) -> CScript { NONFATAL_UNREACHABLE(); },
+            [](const SilentPaymentsDestination&) { return CScript{}; },
         });
     } else { // no coin control: send change to newly generated address
         // Note: We use a new key here to keep it from being obvious which side is the change.
@@ -1290,7 +1338,7 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
         // change keypool ran out, but change is required.
         CHECK_NONFATAL(op_dest.has_value() != scriptChange.empty());
     }
-    CTxOut change_prototype_txout(0, scriptChange);
+    CTxOut change_prototype_txout(0, sp_change ? StandardScript{WitnessV1Taproot{}}.GetScript() : scriptChange);
     coin_selection_params.change_output_size = GetSerializeSize(change_prototype_txout);
 
     // Get size of spending the change output
@@ -1405,18 +1453,32 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
            result.GetWaste(),
            result.GetSelectedValue());
 
+    const CAmount change_amount = result.GetChange(coin_selection_params.min_viable_change, coin_selection_params.m_change_fee);
+
+    std::map<size_t, SilentPaymentsDestination> sp_dests;
+    for (size_t i = 0; i < vecSend.size(); ++i) {
+        if (auto sp = vecSend[i].dest.GetIf<SilentPaymentsDestination>()) sp_dests.emplace(i, std::move(*sp));
+    }
+    if (sp_change && change_amount > 0) sp_dests.emplace(vecSend.size(), *coin_control.destChange->GetIf<SilentPaymentsDestination>());
+    std::map<size_t, WitnessV1Taproot> sp_outputs;
+    if (!sp_dests.empty()) {
+        auto res{CreateSilentPaymentsOutputs(wallet, sp_dests, result.GetInputSet())};
+        if (!res) return util::Error{util::ErrorString(res)};
+        sp_outputs = std::move(*res);
+        if (const auto it{sp_outputs.find(vecSend.size())}; it != sp_outputs.end()) scriptChange = StandardScript{it->second}.GetScript();
+    }
+
     // vouts to the payees
     txNew.vout.reserve(vecSend.size() + 1); // + 1 because of possible later insert
-    for (const auto& recipient : vecSend)
-    {
+    for (size_t i = 0; i < vecSend.size(); ++i) {
+        const CRecipient& recipient{vecSend[i]};
         recipient.dest.Visit(util::Overloaded{
             [&](const StandardScript& address) { txNew.vout.emplace_back(recipient.nAmount, address.GetScript()); },
             [&](const PubKeyDestination& pubkey) { txNew.vout.emplace_back(recipient.nAmount, GetScriptForRawPubKey(pubkey.GetPubKey())); },
             [&]<TxoutType type>(const TypedScript<type>& script) { txNew.vout.emplace_back(recipient.nAmount, script.GetScript()); },
-            [&](const SilentPaymentsDestination&) { NONFATAL_UNREACHABLE(); },
+            [&](const SilentPaymentsDestination&) { txNew.vout.emplace_back(recipient.nAmount, StandardScript{sp_outputs.at(i)}.GetScript()); },
         });
     }
-    const CAmount change_amount = result.GetChange(coin_selection_params.min_viable_change, coin_selection_params.m_change_fee);
     if (change_amount > 0) {
         CTxOut newTxOut(change_amount, scriptChange);
         if (!change_pos) {
@@ -1630,8 +1692,9 @@ util::Result<CreatedTransactionResult> CreateTransaction(
         CCoinControl tmp_cc = coin_control;
         tmp_cc.m_avoid_partial_spends = true;
 
-        // Reuse the change destination from the first creation attempt to avoid skipping BIP44 indexes
-        if (txr_ungrouped.change_pos) {
+        // Reuse the change destination from the first creation attempt to avoid skipping BIP44 indexes.
+        // A silent payments change output script depends on the selected inputs, so it is not reused.
+        if (txr_ungrouped.change_pos && !(coin_control.destChange && coin_control.destChange->GetIf<SilentPaymentsDestination>())) {
             if (auto change = StandardScript::FromScript(txr_ungrouped.tx->vout[*txr_ungrouped.change_pos].scriptPubKey)) tmp_cc.destChange = std::move(*change);
         }
 
