@@ -1852,6 +1852,31 @@ class WalletMigrationTest(BitcoinTestFramework):
         assert_equal(info["descriptors"], True)
         assert_equal(info["format"], "sqlite")
 
+    def test_undecodable_addressbook_record(self):
+        self.log.info("Test migrating a legacy wallet with an address book record that no longer decodes")
+        wallet_name = "undecodable_addressbook"
+        wallet = self.create_legacy_wallet(wallet_name)
+        address = wallet.getnewaddress(label="undecodable")
+        wallet.unloadwallet()
+
+        # Change one character so the address checksum no longer verifies
+        wallet_dat = self.old_node.wallets_path / wallet_name / "wallet.dat"
+        corrupted = address[:-1] + ("p" if address[-1] == "q" else "q")
+        data = wallet_dat.read_bytes()
+        assert data.count(address.encode()) >= 2
+        wallet_dat.write_bytes(data.replace(address.encode(), corrupted.encode()))
+
+        shutil.copytree(self.old_node.wallets_path / wallet_name, self.master_node.wallets_path / wallet_name, dirs_exist_ok=True)
+        with self.master_node.assert_debug_log(expected_msgs=[
+            f"Warning: skipping label for undecodable address '{corrupted}'",
+            f"Warning: skipping purpose for undecodable address '{corrupted}'",
+        ]):
+            self.master_node.migratewallet(wallet_name)
+
+        wallet = self.master_node.get_wallet_rpc(wallet_name)
+        assert_equal(wallet.getwalletinfo()["descriptors"], True)
+        assert "undecodable" not in wallet.listlabels()
+
     def run_test(self):
         self.master_node = self.nodes[0]
         self.old_node = self.nodes[1]
@@ -1905,6 +1930,7 @@ class WalletMigrationTest(BitcoinTestFramework):
         self.test_solvable_no_privs()
         self.test_loading_failure_after_migration()
         self.test_missing_bestblock()
+        self.test_undecodable_addressbook_record()
 
         # Note: After this test the first 250 blocks of 'master_node' are pruned
         self.unsynced_wallet_on_pruned_node_fails()

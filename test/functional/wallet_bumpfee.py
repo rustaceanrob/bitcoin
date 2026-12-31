@@ -16,6 +16,7 @@ make assumptions about execution order.
 from decimal import Decimal
 import re
 
+from test_framework.address import address_to_scriptpubkey
 from test_framework.blocktools import (
     COINBASE_MATURITY,
 )
@@ -23,7 +24,20 @@ from test_framework.descriptors import descsum_create
 from test_framework.extendedkey import ExtendedPrivateKey
 from test_framework.messages import (
     COIN,
+    COutPoint,
+    CTransaction,
+    CTxIn,
+    CTxOut,
     MAX_BIP125_RBF_SEQUENCE,
+)
+from test_framework.script import (
+    CScript,
+    OP_DROP,
+    OP_TRUE,
+)
+from test_framework.script_util import (
+    key_to_p2pk_script,
+    keys_to_multisig_script,
 )
 from test_framework.test_framework import BitcoinTestFramework
 from test_framework.util import (
@@ -35,7 +49,10 @@ from test_framework.util import (
     find_vout_for_address,
 )
 from test_framework.wallet import MiniWallet
-from test_framework.wallet_util import WalletUnlock
+from test_framework.wallet_util import (
+    WalletUnlock,
+    generate_keypair,
+)
 
 # Fee rates (sat/vB)
 INSUFFICIENT =      1
@@ -112,6 +129,8 @@ class BumpFeeTest(BitcoinTestFramework):
         test_feerate_checks_replaced_outputs(self, rbf_node, peer_node)
         test_bumpfee_with_feerate_ignores_walletincrementalrelayfee(self, rbf_node, peer_node)
         test_bumpfee_uncomputable_cluster(self, rbf_node, dest_address)
+        # Restarts rbf_node to relay nonstandard outputs, so it must run last
+        test_change_script_preserved(self, rbf_node, peer_node, dest_address)
 
     def test_invalid_parameters(self, rbf_node, peer_node, dest_address):
         self.log.info('Test invalid parameters')
@@ -1003,6 +1022,59 @@ def test_bumpfee_uncomputable_cluster(self, rbf_node, dest_address):
     self.restart_node(1, self.extra_args[1])
     self.connect_nodes(1, 0)
     self.sync_all()
+
+
+
+def test_change_script_preserved(self, rbf_node, peer_node, dest_address):
+    self.log.info("Test that change paying to a script without an address keeps that script")
+    self.restart_node(1, extra_args=self.extra_args[1] + ["-acceptnonstdtxn=1"])
+    self.connect_nodes(0, 1)
+    rbf_node.createwallet("keep_change")
+    wallet = rbf_node.get_wallet_rpc("keep_change")
+    privkey, pubkey = generate_keypair(wif=True)
+    res = wallet.importdescriptors([
+        {"desc": descsum_create(f"pk({privkey})"), "timestamp": "now"},
+        {"desc": descsum_create(f"multi(1,{privkey})"), "timestamp": "now"},
+    ])
+    assert all(r["success"] for r in res)
+    peer_node.sendmany("", {wallet.getnewaddress(): 1 for _ in range(6)})
+    self.generate(peer_node, 1)
+
+    p2pk = key_to_p2pk_script(pubkey)
+    bare_multisig = keys_to_multisig_script([pubkey], k=1)
+    nonstandard = CScript([pubkey, OP_DROP, OP_TRUE])
+    dest_script = address_to_scriptpubkey(dest_address)
+
+    def value_to(tx, script):
+        return next(out["value"] for out in tx["vout"] if out["scriptPubKey"]["hex"] == script.hex())
+
+    for name, script in [("P2PK", p2pk), ("bare multisig", bare_multisig), ("nonstandard", nonstandard)]:
+        self.log.info(f"Test that original_change_index can designate a {name} output as change")
+        tx = CTransaction()
+        tx.vout = [CTxOut(int(0.1 * COIN), dest_script), CTxOut(int(0.1 * COIN), script)]
+        funded = wallet.fundrawtransaction(tx.serialize().hex(), iswitness=False)
+        txid = wallet.sendrawtransaction(wallet.signrawtransactionwithwallet(funded["hex"])["hex"])
+        original = wallet.gettransaction(txid=txid, verbose=True)["decoded"]
+        change_pos = next(out["n"] for out in original["vout"] if out["scriptPubKey"]["hex"] == script.hex())
+        bumped_txid = wallet.bumpfee(txid, {"original_change_index": change_pos})["txid"]
+        bumped = wallet.gettransaction(txid=bumped_txid, verbose=True)["decoded"]
+        assert_equal(sorted(out["scriptPubKey"]["hex"] for out in original["vout"]), sorted(out["scriptPubKey"]["hex"] for out in bumped["vout"]))
+        assert_greater_than(value_to(original, script), value_to(bumped, script))
+        self.generate(rbf_node, 1, sync_fun=self.no_op)
+
+    for name, script in [("P2PK", p2pk), ("bare multisig", bare_multisig)]:
+        self.log.info(f"Test that a detected {name} change output is not replaced with a new address")
+        utxo = next(u for u in wallet.listunspent() if u["amount"] == 1)
+        tx = CTransaction()
+        tx.vin = [CTxIn(COutPoint(int(utxo["txid"], 16), utxo["vout"]), nSequence=MAX_BIP125_RBF_SEQUENCE)]
+        tx.vout = [CTxOut(int(0.1 * COIN), dest_script), CTxOut(int(0.8999 * COIN), script)]
+        txid = wallet.sendrawtransaction(wallet.signrawtransactionwithwallet(tx.serialize().hex())["hex"])
+        original = wallet.gettransaction(txid=txid, verbose=True)["decoded"]
+        bumped_txid = wallet.bumpfee(txid)["txid"]
+        bumped = wallet.gettransaction(txid=bumped_txid, verbose=True)["decoded"]
+        assert_equal(sorted(out["scriptPubKey"]["hex"] for out in original["vout"]), sorted(out["scriptPubKey"]["hex"] for out in bumped["vout"]))
+        assert_greater_than(value_to(original, script), value_to(bumped, script))
+        self.generate(rbf_node, 1, sync_fun=self.no_op)
 
 
 if __name__ == "__main__":

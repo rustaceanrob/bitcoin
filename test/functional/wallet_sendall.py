@@ -144,6 +144,10 @@ class SendallTest(BitcoinTestFramework):
                 [{self.recipient: 5}]
             )
 
+        self.log.info("Test that an invalid recipient address is rejected before the options are checked")
+        assert_raises_rpc_error(-5, "Invalid Bitcoin address: notanaddress", self.wallet.sendall, ["notanaddress"])
+        assert_raises_rpc_error(-5, "Invalid Bitcoin address: notanaddress", self.wallet.sendall, ["notanaddress"], options={"minconf": 2, "maxconf": 1})
+
     @cleanup
     def sendall_duplicate_recipient(self):
         self.log.info("Test duplicate destination")
