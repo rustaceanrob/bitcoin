@@ -340,3 +340,16 @@ bool IsValidDestinationString(const std::string& str)
 {
     return IsValidDestinationString(str, Params());
 }
+
+util::Expected<StandardScript, AddressError> StandardScript::FromString(const std::string& str)
+{
+    AddressError error;
+    const CTxDestination dest{DecodeDestination(str, error.message, &error.locations)};
+    if (!IsValidDestination(dest)) return util::Unexpected{std::move(error)};
+    return StandardScript::FromScript(GetScriptForDestination(dest));
+}
+
+std::string StandardScript::ToString() const
+{
+    return Visit(DestinationEncoder(Params()));
+}

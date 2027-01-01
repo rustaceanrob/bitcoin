@@ -12,6 +12,7 @@
 #include <uint256.h>
 #include <util/check.h>
 #include <util/hash_type.h>
+#include <util/overloaded.h>
 
 #include <vector>
 
@@ -45,62 +46,65 @@ WitnessV0ScriptHash::WitnessV0ScriptHash(const CScript& in)
     CSHA256().Write(in.data(), in.size()).Finalize(begin());
 }
 
-bool ExtractDestination(const CScript& scriptPubKey, CTxDestination& addressRet)
+static Destination::Kind classify_script(const CScript& script)
 {
     std::vector<valtype> vSolutions;
-    TxoutType whichType = Solver(scriptPubKey, vSolutions);
+    TxoutType whichType = Solver(script, vSolutions);
 
     switch (whichType) {
     case TxoutType::PUBKEY: {
         CPubKey pubKey(vSolutions[0]);
         if (!pubKey.IsValid()) {
-            addressRet = CNoDestination(scriptPubKey);
-        } else {
-            addressRet = PubKeyDestination(pubKey);
+            return NonstandardScript(script);
         }
-        return false;
+        return PubKeyDestination(pubKey);
     }
     case TxoutType::PUBKEYHASH: {
-        addressRet = PKHash(uint160(vSolutions[0]));
-        return true;
+        return PKHash(uint160(vSolutions[0]));
     }
     case TxoutType::SCRIPTHASH: {
-        addressRet = ScriptHash(uint160(vSolutions[0]));
-        return true;
+        return ScriptHash(uint160(vSolutions[0]));
     }
     case TxoutType::WITNESS_V0_KEYHASH: {
         WitnessV0KeyHash hash;
         std::copy(vSolutions[0].begin(), vSolutions[0].end(), hash.begin());
-        addressRet = hash;
-        return true;
+        return hash;
     }
     case TxoutType::WITNESS_V0_SCRIPTHASH: {
         WitnessV0ScriptHash hash;
         std::copy(vSolutions[0].begin(), vSolutions[0].end(), hash.begin());
-        addressRet = hash;
-        return true;
+        return hash;
     }
     case TxoutType::WITNESS_V1_TAPROOT: {
         WitnessV1Taproot tap;
         std::copy(vSolutions[0].begin(), vSolutions[0].end(), tap.begin());
-        addressRet = tap;
-        return true;
+        return tap;
     }
     case TxoutType::ANCHOR: {
-        addressRet = PayToAnchor();
-        return true;
+        return PayToAnchor();
     }
     case TxoutType::WITNESS_UNKNOWN: {
-        addressRet = WitnessUnknown{vSolutions[0][0], vSolutions[1]};
-        return true;
+        return WitnessUnknown{vSolutions[0][0], vSolutions[1]};
     }
-    case TxoutType::MULTISIG:
     case TxoutType::NULL_DATA:
+        return DataCarrier(script);
+    case TxoutType::MULTISIG:
+        return BareMultisig(script);
     case TxoutType::NONSTANDARD:
-        addressRet = CNoDestination(scriptPubKey);
-        return false;
+        return NonstandardScript(script);
     } // no default case, so the compiler can warn about missing cases
     AssertUnreachable();
+}
+
+Destination::Destination(const CScript& script) : m_kind{classify_script(script)} {}
+
+bool ExtractDestination(const CScript& scriptPubKey, CTxDestination& addressRet)
+{
+    return Destination{scriptPubKey}.Visit(util::Overloaded{
+        [&](const StandardScript& address) { addressRet = address.Visit([](const auto& kind) -> CTxDestination { return kind; }); return true; },
+        [&](const PubKeyDestination& pubkey) { addressRet = pubkey; return false; },
+        [&](const auto& other) { addressRet = CNoDestination(other.GetScript()); return false; },
+    });
 }
 
 namespace {
@@ -147,7 +151,6 @@ public:
         return CScript() << CScript::EncodeOP_N(id.GetWitnessVersion()) << id.GetWitnessProgram();
     }
 };
-
 class ValidDestinationVisitor
 {
 public:
@@ -169,4 +172,16 @@ CScript GetScriptForDestination(const CTxDestination& dest)
 
 bool IsValidDestination(const CTxDestination& dest) {
     return std::visit(ValidDestinationVisitor(), dest);
+}
+
+CScript StandardScript::GetScript() const
+{
+    return Visit(CScriptVisitor());
+}
+
+util::Expected<StandardScript, AddressError> StandardScript::FromScript(const CScript& script)
+{
+    const Destination dest{script};
+    if (const auto* address = dest.GetIf<StandardScript>()) return *address;
+    return util::Unexpected{AddressError{"Script does not correspond to an address"}};
 }

@@ -78,6 +78,21 @@ std::ostream& operator<<(std::ostream& os, const CNoDestination& dest)
     return os << strprintf("CNoDestination(script=%s)", dest.GetScript());
 }
 
+std::ostream& operator<<(std::ostream& os, const DataCarrier& dest)
+{
+    return os << strprintf("DataCarrier(script=%s)", dest.GetScript());
+}
+
+std::ostream& operator<<(std::ostream& os, const BareMultisig& dest)
+{
+    return os << strprintf("BareMultisig(script=%s)", dest.GetScript());
+}
+
+std::ostream& operator<<(std::ostream& os, const NonstandardScript& dest)
+{
+    return os << strprintf("NonstandardScript(script=%s)", dest.GetScript());
+}
+
 std::ostream& operator<<(std::ostream& os, const PubKeyDestination& dest)
 {
     return os << strprintf("PubKeyDestination(pubkey=%s)", dest.GetPubKey());
@@ -121,6 +136,18 @@ std::ostream& operator<<(std::ostream& os, const WitnessV1Taproot& t)
 std::ostream& operator<<(std::ostream& os, const CTxDestination& dest)
 {
     std::visit([&os](const auto& alt) { os << alt; }, dest);
+    return os;
+}
+
+std::ostream& operator<<(std::ostream& os, const StandardScript& dest)
+{
+    dest.Visit([&os](const auto& alt) { os << alt; });
+    return os;
+}
+
+std::ostream& operator<<(std::ostream& os, const Destination& dest)
+{
+    dest.Visit([&os](const auto& alt) { os << alt; });
     return os;
 }
 
