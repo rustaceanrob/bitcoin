@@ -145,7 +145,7 @@ void WalletModel::updateAddressBook(const QString &address, const QString &label
 
 bool WalletModel::validateAddress(const QString& address) const
 {
-    return IsValidDestinationString(address.toStdString());
+    return StandardScript::FromString(address.toStdString()).has_value();
 }
 
 WalletModel::SendCoinsReturn WalletModel::prepareTransaction(WalletModelTransaction &transaction, const CCoinControl& coinControl)
@@ -171,7 +171,8 @@ WalletModel::SendCoinsReturn WalletModel::prepareTransaction(WalletModelTransact
         if (rcp.fSubtractFeeFromAmount)
             fSubtractFeeFromAmount = true;
         {   // User-entered bitcoin address / amount:
-            if(!validateAddress(rcp.address))
+            const auto dest = StandardScript::FromString(rcp.address.toStdString());
+            if (!dest)
             {
                 return InvalidAddress;
             }
@@ -182,7 +183,7 @@ WalletModel::SendCoinsReturn WalletModel::prepareTransaction(WalletModelTransact
             setAddress.insert(rcp.address);
             ++nAddresses;
 
-            vecSend.emplace_back(CRecipient{DecodeDestination(rcp.address.toStdString()), rcp.amount, rcp.fSubtractFeeFromAmount});
+            vecSend.emplace_back(CRecipient{*dest, rcp.amount, rcp.fSubtractFeeFromAmount});
 
             total += rcp.amount;
         }

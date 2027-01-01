@@ -303,7 +303,7 @@ inline std::optional<AddressPurpose> PurposeFromString(std::string_view s)
 
 struct CRecipient
 {
-    CTxDestination dest;
+    Destination dest;
     CAmount nAmount;
     bool fSubtractFeeFromAmount;
 };

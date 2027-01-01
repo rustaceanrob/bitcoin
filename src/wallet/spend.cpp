@@ -19,6 +19,7 @@
 #include <script/signingprovider.h>
 #include <script/solver.h>
 #include <util/check.h>
+#include <util/overloaded.h>
 #include <util/moneystr.h>
 #include <util/rbf.h>
 #include <util/trace.h>
@@ -1058,12 +1059,20 @@ void DiscourageFeeSniping(CMutableTransaction& tx, FastRandomContext& rng_fast,
 
 uint64_t GetSerializeSizeForRecipient(const CRecipient& recipient)
 {
-    return ::GetSerializeSize(CTxOut(recipient.nAmount, GetScriptForDestination(recipient.dest)));
+    return recipient.dest.Visit(util::Overloaded{
+        [&](const StandardScript& address) { return ::GetSerializeSize(CTxOut{recipient.nAmount, address.GetScript()}); },
+        [&](const PubKeyDestination& pubkey) { return ::GetSerializeSize(CTxOut{recipient.nAmount, GetScriptForRawPubKey(pubkey.GetPubKey())}); },
+        [&]<TxoutType type>(const TypedScript<type>& script) { return ::GetSerializeSize(CTxOut{recipient.nAmount, script.GetScript()}); },
+    });
 }
 
 bool IsDust(const CRecipient& recipient, const CFeeRate& dustRelayFee)
 {
-    return ::IsDust(CTxOut(recipient.nAmount, GetScriptForDestination(recipient.dest)), dustRelayFee);
+    return recipient.dest.Visit(util::Overloaded{
+        [&](const StandardScript& address) { return ::IsDust(CTxOut{recipient.nAmount, address.GetScript()}, dustRelayFee); },
+        [&](const PubKeyDestination& pubkey) { return ::IsDust(CTxOut{recipient.nAmount, GetScriptForRawPubKey(pubkey.GetPubKey())}, dustRelayFee); },
+        [&]<TxoutType type>(const TypedScript<type>& script) { return ::IsDust(CTxOut{recipient.nAmount, script.GetScript()}, dustRelayFee); },
+    });
 }
 
 static util::Result<CreatedTransactionResult> CreateTransactionInternal(
@@ -1121,8 +1130,15 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
     bilingual_str error; // possible error str
 
     // coin control: send change to custom address
-    if (!std::get_if<CNoDestination>(&coin_control.destChange)) {
-        scriptChange = GetScriptForDestination(coin_control.destChange);
+    if (coin_control.destChange) {
+        if (coin_control.destChange->GetIf<DataCarrier>()) {
+            return util::Error{_("Change cannot be sent to an OP_RETURN output")};
+        }
+        scriptChange = coin_control.destChange->Visit(util::Overloaded{
+            [](const StandardScript& address) { return address.GetScript(); },
+            [](const PubKeyDestination& pubkey) { return GetScriptForRawPubKey(pubkey.GetPubKey()); },
+            []<TxoutType type>(const TypedScript<type>& script) { return script.GetScript(); },
+        });
     } else { // no coin control: send change to newly generated address
         // Note: We use a new key here to keep it from being obvious which side is the change.
         //  The drawback is that by not reusing a previous key, the change may be lost if a
@@ -1265,7 +1281,11 @@ static util::Result<CreatedTransactionResult> CreateTransactionInternal(
     txNew.vout.reserve(vecSend.size() + 1); // + 1 because of possible later insert
     for (const auto& recipient : vecSend)
     {
-        txNew.vout.emplace_back(recipient.nAmount, GetScriptForDestination(recipient.dest));
+        recipient.dest.Visit(util::Overloaded{
+            [&](const StandardScript& address) { txNew.vout.emplace_back(recipient.nAmount, address.GetScript()); },
+            [&](const PubKeyDestination& pubkey) { txNew.vout.emplace_back(recipient.nAmount, GetScriptForRawPubKey(pubkey.GetPubKey())); },
+            [&]<TxoutType type>(const TypedScript<type>& script) { txNew.vout.emplace_back(recipient.nAmount, script.GetScript()); },
+        });
     }
     const CAmount change_amount = result.GetChange(coin_selection_params.min_viable_change, coin_selection_params.m_change_fee);
     if (change_amount > 0) {
@@ -1483,7 +1503,7 @@ util::Result<CreatedTransactionResult> CreateTransaction(
 
         // Reuse the change destination from the first creation attempt to avoid skipping BIP44 indexes
         if (txr_ungrouped.change_pos) {
-            ExtractDestination(txr_ungrouped.tx->vout[*txr_ungrouped.change_pos].scriptPubKey, tmp_cc.destChange);
+            if (auto change = StandardScript::FromScript(txr_ungrouped.tx->vout[*txr_ungrouped.change_pos].scriptPubKey)) tmp_cc.destChange = std::move(*change);
         }
 
         auto txr_grouped = CreateTransactionInternal(wallet, vecSend, change_pos, tmp_cc, sign);

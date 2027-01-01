@@ -2080,13 +2080,15 @@ OutputType CWallet::TransactionChangeType(const std::optional<OutputType>& chang
     bool any_pkh{false};
 
     for (const auto& recipient : vecSend) {
-        if (std::get_if<WitnessV1Taproot>(&recipient.dest)) {
+        const auto* address = recipient.dest.GetIf<StandardScript>();
+        if (!address) continue;
+        if (address->GetIf<WitnessV1Taproot>()) {
             any_tr = true;
-        } else if (std::get_if<WitnessV0KeyHash>(&recipient.dest)) {
+        } else if (address->GetIf<WitnessV0KeyHash>()) {
             any_wpkh = true;
-        } else if (std::get_if<ScriptHash>(&recipient.dest)) {
+        } else if (address->GetIf<ScriptHash>()) {
             any_sh = true;
-        } else if (std::get_if<PKHash>(&recipient.dest)) {
+        } else if (address->GetIf<PKHash>()) {
             any_pkh = true;
         }
     }

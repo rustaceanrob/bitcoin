@@ -111,7 +111,7 @@ public:
     virtual SigningResult signMessage(const std::string& message, const PKHash& pkhash, std::string& str_sig) = 0;
 
     //! Return whether wallet has private key.
-    virtual bool isSpendable(const CTxDestination& dest) = 0;
+    virtual bool isSpendable(const StandardScript& dest) = 0;
 
     //! Add or update address.
     virtual bool setAddressBook(const CTxDestination& dest, const std::string& name, const std::optional<wallet::AddressPurpose>& purpose) = 0;
